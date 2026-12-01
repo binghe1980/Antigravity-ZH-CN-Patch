@@ -3426,6 +3426,37 @@
       cacheSet(trimmed, fixed);
       return replaceTrimmed(text, trimmed, fixed);
     }
+
+    // ===== Antigravity v2.37.0 动态规则：MCP App 视图 / 附件计数 / 运行耗时 / 无效嵌入（全回调函数 $-安全） =====
+    if (/^App view for\s+(.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^App view for\s+(.+)$/, (_m, name) => '应用视图：' + (name === 'tool' ? '工具' : name));
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^MCP App:\s*(.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^MCP App:\s*(.+)$/, (_m, name) => 'MCP 应用：' + name);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^\+(\d+)\s+attachments?$/i.test(trimmed)) {
+      const fixed = trimmed.replace(/^\+(\d+)\s+attachments?$/i, (_m, n) => '+' + n + ' 个附件');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Running for\s+(.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Running for\s+(.+)$/, (_m, dur) => '已运行 ' + formatDurationCn(dur));
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Invalid embed:\s*(.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Invalid embed:\s*(.+)$/, (_m, msg) => '无效嵌入：' + msg);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
     // 5. 大小写不敏感词典查找与末尾标点剥离重拼（O(1)，命中写入 stringCache）
     const caseInsensitiveHit = lowerDictionary.get(trimmed.toLowerCase());
     if (caseInsensitiveHit !== undefined) {

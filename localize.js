@@ -28,8 +28,8 @@ const {
   findAvailablePatch,
 } = require('./auto-restore');
 
-const CURRENT_VERSION = '2.36.0';
-const RELEASE_VERSION = '2.36.0'; // 补丁发版追踪号；CURRENT_VERSION 保持与目标客户端及 app.asar.ready 一致
+const CURRENT_VERSION = '2.37.0';
+const RELEASE_VERSION = '2.37.0'; // 补丁发版追踪号；CURRENT_VERSION 保持与目标客户端及 app.asar.ready 一致
 
 function compareVersions(v1, v2) {
   const parse = (v) => {
@@ -2088,6 +2088,27 @@ function describeSshConfigProblem(file, { what, why, fix }) {
         `    hubContents.on('did-fail-load', handleDidFailLoad);`,
         `    hubContents.on('did-fail-load', handleDidFailLoad);
     hubContents.on('did-frame-finish-load', handlePluginSubframeLoad);`
+      );
+    }
+  }
+
+  // 27. Localize dist/loadingOverlay.js (v2.37.0 启动加载层自定义窗口按钮提示文案，向后兼容旧版)
+  const loadingOverlayControlsPath = path.join(targetExtractDir, 'dist', 'loadingOverlay.js');
+  if (fs.existsSync(loadingOverlayControlsPath)) {
+    const loadingOverlayRaw = fs.readFileSync(loadingOverlayControlsPath, 'utf-8');
+    if (loadingOverlayRaw.includes("minimize: 'Minimize'")) {
+      replaceInFile(
+        loadingOverlayControlsPath,
+        `const LABELS = {
+    minimize: 'Minimize',
+    maximize: 'Maximize',
+    close: 'Close',
+};`,
+        `const LABELS = {
+    minimize: '最小化',
+    maximize: '最大化',
+    close: '关闭',
+};`
       );
     }
   }

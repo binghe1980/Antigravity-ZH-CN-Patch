@@ -28,14 +28,15 @@
    - 执行 `npm test` 全部通过（100% ALL GREEN）；
    - 对 `extracted/dist/**/*.js` 全量执行 `node --check`，对 `install_mac.sh` 执行 `bash -n`；
    - 执行 `node localize.js --check-status` 确认本机版本与 `app.asar.ready` 精确匹配。
-6. **GitHub 仓库、Release 与 About 同步（重点防漏！）**：
+6. **GitHub 仓库、Release 与社交预览（About / Social Preview）规范**：
    - 推送代码与版本标签 `v<X.Y.Z>` 到 `origin main`；
    - 发布 GitHub Release `v<X.Y.Z>`，上传 `app.asar`、`app.asar.ready` 与 `SHA256SUMS.txt`；
-   - **必须同步更新 GitHub 仓库右侧 About 描述中的版本号**：
+   - **About 描述改为常青文案（下次迭代起执行，避免 X/Twitter 卡片缓存显旧）**：后续版本开发与发版时，将 GitHub 仓库右侧 About 描述统一改为不含具体小版本号的常青描述（不再每次写入 `v<X.Y.Z>`），具体适配版本号保留在 `README`、`CHANGELOG` 与 GitHub Releases 中：
      ```bash
-     gh repo edit binghe1980/Antigravity-ZH-CN-Patch --description "Google Antigravity v<X.Y.Z> 深度中文汉化补丁与跨平台安装工具 (MIT)"
+     gh repo edit binghe1980/Antigravity-ZH-CN-Patch --description "Google Antigravity 桌面客户端深度中文汉化补丁与跨平台安装工具 (MIT)"
      ```
-     并在更新后通过 `gh repo view binghe1980/Antigravity-ZH-CN-Patch --json description` 复核确认。
+     更新后通过 `gh repo view binghe1980/Antigravity-ZH-CN-Patch --json description` 复核确认（若已切换为常青文案则无需每版重复修改）。
+   - **固定社交预览封面图（Social Preview）**：在 GitHub 仓库 `Settings → General → Social preview` 上传固定自定义封面图（推荐仓库内 `docs/banner.jpg`），替代 GitHub 自动生成的含描述与统计数据的默认 OG 图，使发新版本或分享到 X/Twitter 等社交平台时卡片视觉统一且不因爬虫缓存显得过时。
 
 ## 2. 安全边界与不可逾越的红线
 

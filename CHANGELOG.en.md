@@ -4,6 +4,21 @@ This document tracks all version releases, core architecture adaptations, and fe
 
 ---
 
+## v2.37.0 (2026-12-02) — Official v2.37.0 Support: MCP App Views Sync, Loading Overlay Window Controls & Remote Automation / Tier / Browser UI Coverage
+
+### 1. Official v2.37.0 Main-Process Sync & Slim Unpack-Parity Build
+- **Main-Process Tree Sync (+2 Added / 12 Updated Modules)**: Audited the clean upstream `Antigravity v2.37.0` archive (`isLocalizedAsar === false`), synced newly added `dist/mcpAppViews.js` and `dist/mcpAppViewPreload.js` plus 12 updated modules into `extracted/dist/`, and added a backward-compatible patch in `localize.js` for `dist/loadingOverlay.js` custom window button labels (`Minimize`/`Maximize`/`Close`); all main-process patch points hit with **`0` skips**.
+- **Version Gate Alignment & Slim Archive Rebuild**: Bumped `localize.js` (`CURRENT_VERSION` / `RELEASE_VERSION`), `package.json`, `extracted/package.json`, `install_mac.sh`, `index.html`, and prebuilt `app.asar.ready` to **`2.37.0`**, packed from the official extracted tree with `--unpack-dir "**/chrome-devtools-mcp"` for exact `app.asar.unpacked` header parity at **`8,093,901` bytes (`7.72 MiB`)**.
+
+### 2. v2.37.0 Embedded Frontend Coverage & `$`-Safe Dynamic Rules (`5,357` Zero-Duplicate Keys, +5 Dynamic Rules)
+- **v2.37.0 Web UI Coverage (+125 Zero-Duplicate Entries)**: Localized remote automation chat setup (`Set up remote automation in chat`, `Set up or change a remote automation in chat`, `Set up in chat`, `Edit in chat`), `Signed-in accounts`, MCP plugin/connector/repository notices, subscription tier upgrade subtitles (`Starter Quota`, `Higher limits on AI Pro`, `Higher limits on AI Ultra`, `Start paid Pro for Argon & Neon`, `Upgrade for highest rate limits`, `Upgrade to AI Ultra`), thread link / `Cloning locally…` / `Sidecar error` / media player / canvas / feedback notices, and 24 built-in browser action step labels.
+- **5 Callback-Only `$`-Safe Dynamic Rules**: Added idempotent callback rules for `App view for ...`, `MCP App: ...`, `+N attachments`, `Running for ...`, and `Invalid embed: ...`.
+
+### 3. Verification & Test Gate
+- Added and registered `ticket-62-v2370-features.test.js`; **69/69 TDD test suites 100% ALL GREEN**, with all 178 `extracted/dist/**/*.js` files passing `node --check` and `bash -n install_mac.sh` passing.
+
+---
+
 ## v2.36.0 (2026-11-28) — Official v2.36.0 Support: Enterprise Billing, Environment Secrets, Feeds, Chat Threads & Search, Git Worktree & React Multi-Node Stitching
 
 ### 1. Official v2.36.0 Diff Verification & Slim Unpack-Parity Build

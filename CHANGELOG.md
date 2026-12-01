@@ -4,6 +4,21 @@
 
 ---
 
+## v2.37.0 (2026-12-02) — 精准适配官方 2.37.0 版本：同步 MCP App 视图主进程模块、加载层窗口按钮汉化及远程自动化对话/套餐提示/浏览器步骤全量补齐
+
+### 1. 官方 v2.37.0 主进程差异同步与原生瘦身包重编
+- **主进程模块全量对齐（+2 新增 / 12 更新）**：基于纯净官方 `Antigravity v2.37.0` 原版 `app.asar`（`isLocalizedAsar === false`）同步官方新增的 `dist/mcpAppViews.js`、`dist/mcpAppViewPreload.js` 及 12 个更新模块至 `extracted/dist/`，并在 `localize.js` 新增对 `dist/loadingOverlay.js` 自定义窗口控制按钮提示（`Minimize`/`Maximize`/`Close` ➔ `最小化`/`最大化`/`关闭`）的向后兼容汉化补丁；全量主进程补丁点实现 **`0` 跳过 100% 命中**。
+- **版本门禁与原生瘦身包重编**：同步将 `localize.js`（`CURRENT_VERSION` / `RELEASE_VERSION`）、`package.json`、`extracted/package.json`、`install_mac.sh`、`index.html` 与预编译 `app.asar.ready` 升至 **`2.37.0`**；携带 `--unpack-dir "**/chrome-devtools-mcp"` 规范重打包，确认解包头与官方 `app.asar.unpacked` 完全一致，`app.asar.ready` 精确为 **`8,093,901` 字节（`7.72 MiB`）**。
+
+### 2. v2.37.0 内嵌前端全量扫漏与动态规则增强（词典总计 5,357 键 0 重复，+5 组 `$`-安全动态规则）
+- **v2.37.0 Web UI 增量补齐（`+125` 条零重复词条）**：覆盖远程自动化对话设置引导（`Set up remote automation in chat`、`Set up or change a remote automation in chat`、`Set up in chat`、`Edit in chat`）、`Signed-in accounts` 与 MCP 插件/连接器/仓库配置提示、模型选择器套餐升级副标题（`Starter Quota`、`Higher limits on AI Pro`、`Higher limits on AI Ultra`、`Start paid Pro for Argon & Neon`、`Upgrade for highest rate limits`、`Upgrade to AI Ultra`）、话题链接与 `Cloning locally…`、`Sidecar error`、媒体播放器快捷键提示、画布展示提示、反馈提示及 24 项内置浏览器操作步骤标签。
+- **全回调函数 `$`-安全动态规则（`+5` 组）**：新增 `App view for ...`、`MCP App: ...`、`+N attachments`、`Running for ...`、`Invalid embed: ...` 共 5 组纯回调函数动态规则，杜绝 `$1`/`$&` 模板替换风险并保持二次翻译幂等。
+
+### 3. 全链路验证与测试门禁
+- 新增并注册 [`ticket-62-v2370-features.test.js`](tests/ticket-62-v2370-features.test.js)；全工程 **69/69 组 TDD 自动化测试套件 100% ALL GREEN**，并通过全部 178 个 `extracted/dist/**/*.js` `node --check` 与 `bash -n install_mac.sh` 校验。
+
+---
+
 ## v2.36.0 (2026-11-28) — 精准适配官方 2.36.0 版本：全面覆盖企业计费/环境变量/Feeds/对话话题搜索/Git Worktree 与 React 多节点条款拼合
 
 ### 1. 官方 v2.36.0 逐文件差异核验与原生解包规格对齐
