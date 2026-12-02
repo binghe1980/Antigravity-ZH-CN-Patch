@@ -74,6 +74,7 @@ const tests = [
   'process-check.test.js',
   'package-installer.test.js',
   'release-manager.test.js',
+  'cloud-updater.test.js',
 ];
 
 console.log(`================ 全套 TDD 回归测试套件 (${tests.length} 组) ================\n`);
@@ -91,7 +92,7 @@ if (unregistered.length > 0) {
 }
 
 // 清洗宿主环境污染的 NODE_TLS_REJECT_UNAUTHORIZED，确保子测试在标准 TLS 校验环境下运行
-const cleanEnv = { ...process.env };
+const cleanEnv = { ...process.env, ANTIGRAVITY_NO_SHORTCUT: '1' };
 delete cleanEnv.NODE_TLS_REJECT_UNAUTHORIZED;
 
 function runSingleSuite(testFile) {

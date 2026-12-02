@@ -13,6 +13,7 @@ const { createPackageInstaller } = require('./package-installer');
 const { isAppRunningStrict, stopAntigravityProcesses } = require('./process-check');
 const { readAsarPackageVersion } = require('./asar-version');
 const { findValidOfficialBackup } = require('./src/backup-utils');
+const { tryEnsureDesktopShortcut } = require('./src/create-shortcut');
 const {
   httpError,
   isValidLoopbackHostHeader,
@@ -2209,6 +2210,10 @@ async function runLocalizationWorkflow(appDir) {
     if (process.platform === 'darwin') {
       log('macOS 提示：如启动时提示“已损坏”，请执行: xattr -cr "/Applications/Antigravity.app" && codesign --force --deep --sign - "/Applications/Antigravity.app"');
     }
+    const sc = tryEnsureDesktopShortcut({ repoDir: WORKSPACE_DIR });
+    if (sc.created && sc.shortcutPath) {
+      log(`已在桌面自动创建一键汉化快捷方式：${sc.shortcutPath}`);
+    }
     log('Antigravity 2.0 一键汉化成功完成！现在您可以安全启动程序了。');
     log('=================== 汉化流程结束 ===================');
   }, { owner: 'localize', conflictMessage: '当前已有安装、下载或汉化任务正在进行，请稍候重试' });
@@ -2686,10 +2691,14 @@ if (require.main === module) {
       });
       console.log(result.message);
       if (result.success) {
+        const sc = tryEnsureDesktopShortcut({ repoDir: WORKSPACE_DIR });
         if (result.code === 'RESTORED') {
           console.log('\n[成功] 汉化已顺利恢复为最新状态。');
         } else {
           console.log('\n[状态正常] 客户端运行正常，无需重复操作。');
+        }
+        if (sc.created && sc.shortcutPath) {
+          console.log(`[快捷方式] 已在桌面自动就绪：${sc.shortcutPath}`);
         }
         process.exit(0);
       } else if (result.code === 'VERSION_MISMATCH') {

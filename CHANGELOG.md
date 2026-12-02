@@ -14,8 +14,12 @@
 - **v2.37.0 Web UI 增量补齐（`+125` 条零重复词条）**：覆盖远程自动化对话设置引导（`Set up remote automation in chat`、`Set up or change a remote automation in chat`、`Set up in chat`、`Edit in chat`）、`Signed-in accounts` 与 MCP 插件/连接器/仓库配置提示、模型选择器套餐升级副标题（`Starter Quota`、`Higher limits on AI Pro`、`Higher limits on AI Ultra`、`Start paid Pro for Argon & Neon`、`Upgrade for highest rate limits`、`Upgrade to AI Ultra`）、话题链接与 `Cloning locally…`、`Sidecar error`、媒体播放器快捷键提示、画布展示提示、反馈提示及 24 项内置浏览器操作步骤标签。
 - **全回调函数 `$`-安全动态规则（`+5` 组）**：新增 `App view for ...`、`MCP App: ...`、`+N attachments`、`Running for ...`、`Invalid embed: ...` 共 5 组纯回调函数动态规则，杜绝 `$1`/`$&` 模板替换风险并保持二次翻译幂等。
 
-### 3. 全链路验证与测试门禁
-- 新增并注册 [`ticket-62-v2370-features.test.js`](tests/ticket-62-v2370-features.test.js)；全工程 **69/69 组 TDD 自动化测试套件 100% ALL GREEN**，并通过全部 178 个 `extracted/dist/**/*.js` `node --check` 与 `bash -n install_mac.sh` 校验。
+### 3. 桌面「一键汉化」云端精准更新助手与全平台快捷方式自动生成
+- **新增云端精准一键更新引擎（`src/cloud-updater.js` + `src/one-click-cli.js`）**：双击桌面图标即自动识别本机 Antigravity 版本与汉化状态，按本机版本号精准匹配 GitHub Releases（最新版 / 历史旧版 / 抢先新版友善等待提示 / 远古版本升级引导），内置 GitHub 域名白名单 HTTPS 下载、本地版本缓存（自动保留最近 2 版）、四重安全门禁（`SHA256SUMS.txt` + 包内真实版本号 + 汉化指纹 + 跨大版本旧备份自动归档）以及一键安全回滚（`r`）。
+- **首次安装自动生成桌面快捷方式（`src/create-shortcut.js`）**：将跨平台桌面快捷方式创建（macOS `.command` / Windows `.lnk` / Linux `.desktop`）自动接入 `install_mac.sh`、`localize.js --now`、`localize.js --auto-restore` 与 Web 控制中心安装流程，并支持随时执行 `node src/create-shortcut.js` 重建；`README.md` 与 `README.en.md` 同步升级为小白两步图文指南（附 `docs/one-click-*.png` 脱敏实机操作图）。
+
+### 4. 全链路验证与测试门禁
+- 新增并注册 [`ticket-62-v2370-features.test.js`](tests/ticket-62-v2370-features.test.js) 与 [`cloud-updater.test.js`](tests/cloud-updater.test.js)；全工程 **70/70 组 TDD 自动化测试套件 100% ALL GREEN**，并通过全部 178 个 `extracted/dist/**/*.js` `node --check` 与 `bash -n install_mac.sh` 校验。
 
 ---
 

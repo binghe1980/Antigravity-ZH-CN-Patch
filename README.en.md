@@ -47,7 +47,27 @@ A high-performance, non-destructive deep Chinese localization patch designed for
 | **High Throughput & Anti-Chinglish Guard** | Over 1.68 Million QPS | Modularized under `src/dictionary.js` & `src/dom-translator.js` with hoisted `O(1)` exact Map lookup, ASCII bypass, DOM ancestor pruning, `queueMicrotask` batching, and 100%-hit `coreWords` guards. |
 | **Loopback Security Shield** | `127.0.0.1` + CSRF Auth | Binds strictly to `127.0.0.1` with `Host`/`Origin` loopback validation, per-process CSRF tokens, JSON payload caps, and explicit TLS certificate verification. |
 | **Slim Packaging Standards** | Aligned with Official Spec (~7.72 MiB) | Uses `--unpack-dir` to exclude unpacked native MCP modules, matching official distribution size. |
-| **TDD Automated Test Gate** | 69 Test Suites ALL GREEN | Comprehensive regression matrix (`Ticket-01` through `Ticket-62` plus security/AST/archive gates) including real Windows `cmd.exe` zero-Node offline auto-bridge verification. |
+| **TDD Automated Test Gate** | 70 Test Suites ALL GREEN | Comprehensive regression matrix (`Ticket-01` through `Ticket-62` plus security/AST/archive/cloud-updater gates) including real Windows `cmd.exe` zero-Node offline auto-bridge verification. |
+
+---
+
+## Desktop One-Click Cloud Updater (Install Once, Click Forever)
+
+After your first installation (via `install_mac.sh`, `一键更新汉化.bat`, `localize.js --now`, Web Dashboard, or `node src/create-shortcut.js`), a native **`Antigravity 一键汉化`** shortcut is automatically created on your Desktop (`Antigravity 一键汉化.command` on macOS, `Antigravity 一键汉化.lnk` on Windows, `antigravity-zh-update.desktop` on Linux).
+
+Whenever Antigravity updates back to English, simply **double-click that single Desktop icon** (no need to revisit GitHub or ask your agent to reinstall):
+1. **Version-Exact Match & Auto Update**: Queries GitHub Releases for the exact tag matching your installed client (`v<clientVersion>`), verifies `SHA256SUMS.txt` + embedded archive version + localization markers, archives stale older-version `.bak` backups on big version jumps, backs up the clean official archive, swaps atomically, and relaunches Antigravity.
+2. **Instant Status Verification**: Tells you immediately if your current installation is already up to date.
+3. **One-Key Safe Rollback (`r`)**: Verifies that `app.asar.bak` matches your current client version before restoring English defaults (blocking stale cross-version backups to prevent white-screen crashes).
+4. **Friendly Wait Notice**: If you updated Antigravity ahead of the latest localization release, it shows a friendly notice without touching your app.
+
+```bash
+# Run the interactive cloud one-click updater directly from CLI
+node src/one-click-cli.js
+
+# Manually create or repair the Desktop shortcut at any time
+node src/create-shortcut.js
+```
 
 ---
 

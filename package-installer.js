@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { readAsarPackageVersion } = require('./asar-version');
 const { normalizeVersion } = require('./src/backup-utils');
+const { tryEnsureDesktopShortcut } = require('./src/create-shortcut');
 const {
   verifySameOriginAndToken,
   readJsonBody,
@@ -300,6 +301,12 @@ function createPackageInstaller({
       }
       return runInstall();
     })().then(installed => {
+      try {
+        const resolvedWs = path.resolve(workspaceDir);
+        if (fs.existsSync(path.join(resolvedWs, 'src', 'one-click-cli.js'))) {
+          tryEnsureDesktopShortcut({ repoDir: resolvedWs });
+        }
+      } catch (_) {}
       if (res.destroyed || res.writableEnded) return;
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ success: true, installed }));

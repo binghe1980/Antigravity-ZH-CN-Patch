@@ -65,6 +65,12 @@ fi
 mv -f "${STAGE_ASAR}" "${TARGET_ASAR}"
 log "汉化补丁已成功写入 ${TARGET_ASAR}。"
 
+if [ -z "${ANTIGRAVITY_NO_SHORTCUT:-}" ] && command -v node >/dev/null 2>&1 && [ -f "${SCRIPT_DIR}/src/create-shortcut.js" ]; then
+  if node "${SCRIPT_DIR}/src/create-shortcut.js" --quiet 2>/dev/null; then
+    log "已在桌面自动创建快捷方式：~/Desktop/Antigravity 一键汉化.command（以后每次官方更新后双击即可自动同步汉化）。"
+  fi
+fi
+
 log "正在重新启动 ${APP_BUNDLE}..."
 open -a "${APP_BUNDLE}"
 log "完成！如需还原英文原版，退出客户端后将 app.asar.bak 重命名为 app.asar 即可。"

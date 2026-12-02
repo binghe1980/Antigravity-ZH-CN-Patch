@@ -14,8 +14,12 @@ This document tracks all version releases, core architecture adaptations, and fe
 - **v2.37.0 Web UI Coverage (+125 Zero-Duplicate Entries)**: Localized remote automation chat setup (`Set up remote automation in chat`, `Set up or change a remote automation in chat`, `Set up in chat`, `Edit in chat`), `Signed-in accounts`, MCP plugin/connector/repository notices, subscription tier upgrade subtitles (`Starter Quota`, `Higher limits on AI Pro`, `Higher limits on AI Ultra`, `Start paid Pro for Argon & Neon`, `Upgrade for highest rate limits`, `Upgrade to AI Ultra`), thread link / `Cloning locally…` / `Sidecar error` / media player / canvas / feedback notices, and 24 built-in browser action step labels.
 - **5 Callback-Only `$`-Safe Dynamic Rules**: Added idempotent callback rules for `App view for ...`, `MCP App: ...`, `+N attachments`, `Running for ...`, and `Invalid embed: ...`.
 
-### 3. Verification & Test Gate
-- Added and registered `ticket-62-v2370-features.test.js`; **69/69 TDD test suites 100% ALL GREEN**, with all 178 `extracted/dist/**/*.js` files passing `node --check` and `bash -n install_mac.sh` passing.
+### 3. Desktop One-Click Cloud Updater & Auto Shortcut Generation
+- **Cloud-Matched One-Click Updater (`src/cloud-updater.js` + `src/one-click-cli.js`)**: Automatically detects the installed Antigravity version and localization status, matches the exact version tag on GitHub Releases (handling up-to-date, new updates, historical client versions, ahead-of-release friendly wait notices, and legacy client guidance), enforces a 4-gate safety check (whitelisted HTTPS hosts, `SHA256SUMS.txt` + API digest match, embedded archive version parity, and localization marker verification), archives stale older-version `.bak` backups on cross-version jumps, caches verified packages per version (retaining latest 2), and provides one-key version-guarded rollback (`r`).
+- **Automatic Cross-Platform Desktop Shortcut (`src/create-shortcut.js`)**: Automatically creates a native Desktop shortcut (`Antigravity 一键汉化.command` on macOS, `Antigravity 一键汉化.lnk` on Windows, `antigravity-zh-update.desktop` on Linux) after first-time installation via `install_mac.sh`, `localize.js --now`, `localize.js --auto-restore`, and the Web Dashboard, with `node src/create-shortcut.js` available for manual repair; updated `README.md` and `README.en.md` with step-by-step guides and sanitized walkthrough screenshots (`docs/one-click-*.png`).
+
+### 4. Verification & Test Gate
+- Added and registered `ticket-62-v2370-features.test.js` and `cloud-updater.test.js`; **70/70 TDD test suites 100% ALL GREEN**, with all 178 `extracted/dist/**/*.js` files passing `node --check` and `bash -n install_mac.sh` passing.
 
 ---
 
