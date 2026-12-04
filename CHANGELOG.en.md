@@ -4,6 +4,22 @@ This document tracks all version releases, core architecture adaptations, and fe
 
 ---
 
+## v2.38.0 (2026-12-04) — Official v2.38.0 Major Release Support: +23 Main-Process Modules, Computer Tray & Notifications, Chrome Cookie Import, App Permissions & Banked Resets
+
+### 1. Official v2.38.0 Main-Process Sync & Slim Unpack-Parity Build
+- **Full Main-Process Module Sync (+23 Added / 62 Updated)**: Audited the clean upstream `Antigravity v2.38.0` archive (`isLocalizedAsar === false`), synced all 23 newly added main-process modules (`chromeCookie*.js`, `chromeProfileGate.js`, `computer/appConsent.js`, `computer/desktopTrayController.js`, `computer/computerTray.js`, `computer/windowsComputerDriver.js`, `computerActuator/appAdmission.js`, `desktopHost/agentCursor.js`, etc.) and 62 updated modules into `extracted/dist/`.
+- **Computer Use Tray & Native Notification Patches**: Added main-process localization patches in `localize.js` for `dist/computer/desktopTrayController.js` (`Needs confirmation`, `Needs permission`, `You're in control`, `Working`, `Review in Hub`, `Deny && Stop`, `Stop all agents`) and `dist/computer/computerTray.js` notification titles; all 29 main-process patch sections hit with **`0` skips**.
+- **Version Gate Alignment & Slim Archive Rebuild**: Bumped `localize.js`, `package.json`, `extracted/package.json`, `install_mac.sh`, `index.html`, and `app.asar.ready` to **`2.38.0`**, packed with `--unpack-dir "**/chrome-devtools-mcp"` at **`8,592,573` bytes (`8.19 MiB`)**.
+
+### 2. v2.38.0 Embedded Frontend Coverage & `$`-Safe Dynamic Rules (`5,465` Zero-Duplicate Keys, +7 Dynamic Rules)
+- **v2.38.0 Web UI Coverage (+108 Zero-Duplicate Entries)**: Localized Chrome Cookie & profile import flows, Computer Use app permissions & sensitive action confirmations, Browser File Downloads & Approved Sites, Banked Resets quota refill notices, `API Keys` / `Gemini API Key`, privacy (`Hide name and email`), `Hide Seasonal Touches`, `Personal Agents` / `Team Agents`, `Replace Skill` / `Add Skill`, `/feedback` hints, and 7 attachment type labels.
+- **7 Callback-Only `$`-Safe Dynamic Rules**: Added idempotent callback rules for `Always allow ... (still asks before deleting or sending)`, `Never allow ...`, `Always isn't offered for ...`, `Import cookies from Chrome (...)`, `Permission: ...`, `Select Sidebar Item N`, and `N available`.
+
+### 3. Verification & Test Gate
+- Added and registered `ticket-63-v2380-features.test.js`; **71/71 TDD test suites 100% ALL GREEN**, with all 201 `extracted/dist/**/*.js` files passing `node --check` and `bash -n install_mac.sh` passing.
+
+---
+
 ## v2.37.0 (2026-12-02) — Official v2.37.0 Support: MCP App Views Sync, Loading Overlay Window Controls & Remote Automation / Tier / Browser UI Coverage
 
 ### 1. Official v2.37.0 Main-Process Sync & Slim Unpack-Parity Build

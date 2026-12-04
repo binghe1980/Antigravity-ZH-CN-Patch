@@ -3457,6 +3457,49 @@
       cacheSet(trimmed, fixed);
       return replaceTrimmed(text, trimmed, fixed);
     }
+
+    // ===== Antigravity v2.38.0 动态规则：Chrome Cookie 导入 / 桌面控制应用权限 / 侧边栏项 / 配额重置（全回调函数 $-安全） =====
+    if (/^Always allow (.+) \(still asks before deleting or sending\)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Always allow (.+) \(still asks before deleting or sending\)$/, (_m, app) => '始终允许 ' + app + '（删除或发送前仍会询问）');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Never allow (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Never allow (.+)$/, (_m, app) => '永不允许 ' + app);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Always isn['’]t offered for (.+?): it can reach your messages, files or the web\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Always isn['’]t offered for (.+?): it can reach your messages, files or the web\.$/, (_m, app) => '不支持为 ' + app + ' 设置“始终允许”：该应用可访问您的消息、文件或网络。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Import cookies from Chrome \(([^)]+)\)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Import cookies from Chrome \(([^)]+)\)$/, (_m, count) => '从 Chrome 导入 Cookie (' + count + ')');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Permission:\s*(.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Permission:\s*(.+)$/, (_m, act) => '权限：' + act);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Select Sidebar Item (\d+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Select Sidebar Item (\d+)$/, (_m, n) => '选择侧边栏第 ' + n + ' 项');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^(\d+)\s+available$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^(\d+)\s+available$/, (_m, n) => n + ' 次可用');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
     // 5. 大小写不敏感词典查找与末尾标点剥离重拼（O(1)，命中写入 stringCache）
     const caseInsensitiveHit = lowerDictionary.get(trimmed.toLowerCase());
     if (caseInsensitiveHit !== undefined) {

@@ -4,6 +4,22 @@
 
 ---
 
+## v2.38.0 (2026-12-04) — 精准适配官方 2.38.0 大版本：同步 23 个新增主进程模块、桌面控制托盘与通知汉化、Chrome Cookie 导入/应用权限/备用配额重置全量覆盖
+
+### 1. 官方 v2.38.0 主进程差异同步与原生瘦身包重编
+- **主进程模块全量对齐（+23 新增 / 62 更新）**：基于纯净官方 `Antigravity v2.38.0` 原版 `app.asar`（`isLocalizedAsar === false`）完整同步官方新增的 23 个主进程模块（含 `chromeCookie*.js`、`chromeProfileGate.js`、`computer/appConsent.js`、`computer/desktopTrayController.js`、`computer/computerTray.js`、`computer/windowsComputerDriver.js`、`computerActuator/appAdmission.js`、`desktopHost/agentCursor.js` 等）与 62 个更新模块至 `extracted/dist/`。
+- **新增桌面控制托盘与系统通知主进程补丁**：在 `localize.js` 新增对 `dist/computer/desktopTrayController.js`（`Needs confirmation`/`Needs permission`/`You're in control`/`Working`/`Review in Hub`/`Deny && Stop`/`Stop all agents`）及 `dist/computer/computerTray.js`（原生通知标题）的本地化补丁；全量 29 组主进程补丁点实现 **`0` 跳过 100% 命中**。
+- **版本门禁与原生瘦身包重编**：同步将 `localize.js`、`package.json`、`extracted/package.json`、`install_mac.sh`、`index.html` 与 `app.asar.ready` 升至 **`2.38.0`**；携带 `--unpack-dir "**/chrome-devtools-mcp"` 规范重打包，`app.asar.ready` 精确为 **`8,592,573` 字节（`8.19 MiB`）**。
+
+### 2. v2.38.0 内嵌前端全量扫漏与动态规则增强（词典总计 5,465 键 0 重复，+7 组 `$`-安全动态规则）
+- **v2.38.0 Web UI 增量补齐（`+108` 条零重复词条）**：覆盖 Chrome Cookie 与配置文件导入引导（`Import from Chrome`、`Select Chrome profile`、`Import selected`、`Copy Chrome remote debugging link` 等）、桌面控制应用权限与敏感操作确认（`Computer app access`、`Computer use: app permissions`、`Sensitive action confirmation`、`Revoke all Always` 等）、浏览器文件下载与授权站点（`Browser File Downloads`、`Approved Sites`、`Enable browser agent`、`Site Access` 等）、备用配额重置（`Banked Resets`、`Use reset`、`Gemini quota restored to 100%!`）、`API Keys`/`Gemini API Key`、隐私隐藏（`Hide name and email`）、节日装饰（`Hide Seasonal Touches`）、`Personal Agents`/`Team Agents`、`Replace Skill`/`Add Skill`、反馈提示及 7 项附件类型标签。
+- **全回调函数 `$`-安全动态规则（`+7` 组）**：新增 `Always allow ... (still asks before deleting or sending)`、`Never allow ...`、`Always isn't offered for ...`、`Import cookies from Chrome (...)`、`Permission: ...`、`Select Sidebar Item N`、`N available` 共 7 组纯回调函数动态规则，杜绝 `$1`/`$&` 模板注入并保持幂等。
+
+### 3. 全链路验证与测试门禁
+- 新增并注册 [`ticket-63-v2380-features.test.js`](tests/ticket-63-v2380-features.test.js)；全工程 **71/71 组 TDD 自动化测试套件 100% ALL GREEN**，全部 201 个 `extracted/dist/**/*.js` 通过 `node --check`、`bash -n install_mac.sh` 通过。
+
+---
+
 ## v2.37.0 (2026-12-02) — 精准适配官方 2.37.0 版本：同步 MCP App 视图主进程模块、加载层窗口按钮汉化及远程自动化对话/套餐提示/浏览器步骤全量补齐
 
 ### 1. 官方 v2.37.0 主进程差异同步与原生瘦身包重编

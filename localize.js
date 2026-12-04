@@ -29,8 +29,8 @@ const {
   findAvailablePatch,
 } = require('./auto-restore');
 
-const CURRENT_VERSION = '2.37.0';
-const RELEASE_VERSION = '2.37.0'; // 补丁发版追踪号；CURRENT_VERSION 保持与目标客户端及 app.asar.ready 一致
+const CURRENT_VERSION = '2.38.0';
+const RELEASE_VERSION = '2.38.0'; // 补丁发版追踪号；CURRENT_VERSION 保持与目标客户端及 app.asar.ready 一致
 
 function compareVersions(v1, v2) {
   const parse = (v) => {
@@ -2112,6 +2112,43 @@ function describeSshConfigProblem(file, { what, why, fix }) {
 };`
       );
     }
+  }
+
+  // 28. Localize dist/computer/desktopTrayController.js (v2.38.0 macOS 桌面控制菜单栏状态与操作项)
+  const desktopTrayCtrlPath = path.join(targetExtractDir, 'dist', 'computer', 'desktopTrayController.js');
+  if (fs.existsSync(desktopTrayCtrlPath)) {
+    replaceInFile(
+      desktopTrayCtrlPath,
+      `const STATUS_TEXT = {
+    needs_confirmation: 'Needs confirmation',
+    needs_permission: 'Needs permission',
+    in_control: "You're in control",
+    working: 'Working',
+};`,
+      `const STATUS_TEXT = {
+    needs_confirmation: '需要确认',
+    needs_permission: '需要权限',
+    in_control: '已由您接管控制',
+    working: '运行中',
+};`
+    );
+    replaceInFile(desktopTrayCtrlPath, "items.push({ label: 'Review in Hub', click: () => a.review(r) });", "items.push({ label: '在主界面查看', click: () => a.review(r) });");
+    replaceInFile(desktopTrayCtrlPath, "label: r.status === 'needs_confirmation' ? 'Deny && Stop' : 'Stop',", "label: r.status === 'needs_confirmation' ? '拒绝并停止' : '停止',");
+    replaceInFile(desktopTrayCtrlPath, "{ id: exports.TRAY_STOP_ALL_ID, label: 'Stop all agents', click: () => a.stopAll() },", "{ id: exports.TRAY_STOP_ALL_ID, label: '停止全部智能体', click: () => a.stopAll() },");
+  }
+
+  // 29. Localize dist/computer/computerTray.js (v2.38.0 macOS 桌面控制原生系统通知标题)
+  const computerTrayPath = path.join(targetExtractDir, 'dist', 'computer', 'computerTray.js');
+  if (fs.existsSync(computerTrayPath)) {
+    replaceInFile(
+      computerTrayPath,
+      `                title: row.status === 'needs_confirmation'
+                    ? 'An agent needs your confirmation'
+                    : 'An agent needs your permission',`,
+      `                title: row.status === 'needs_confirmation'
+                    ? '有智能体需要您的确认'
+                    : '有智能体需要您的权限',`
+    );
   }
 
   log('汉化修改注入完成！');

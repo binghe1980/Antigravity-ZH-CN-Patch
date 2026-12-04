@@ -236,6 +236,12 @@ const electronNativeAPI = {
     },
     allowWebviewCertificate: (webContentsId, url) => electron_1.ipcRenderer.invoke('webview:allow-certificate', webContentsId, url),
     clearWebviewSiteData: (webContentsId, origin) => electron_1.ipcRenderer.invoke('webview:clear-site-data', webContentsId, origin),
+    listChromeProfiles: () => electron_1.ipcRenderer.invoke('list-chrome-profiles'),
+    listChromeCookieSites: (profileId) => electron_1.ipcRenderer.invoke('list-chrome-cookie-sites', profileId),
+    importChromeCookiesForSite: (partition, profileId, site) => electron_1.ipcRenderer.invoke('import-chrome-cookies-for-site', partition, profileId, site),
+    listWebviewCookieSites: (partition) => electron_1.ipcRenderer.invoke('webview:list-cookie-sites', partition),
+    clearWebviewCookiesForSite: (partition, site) => electron_1.ipcRenderer.invoke('webview:clear-cookies-for-site', partition, site),
+    clearAllWebviewData: (partition) => electron_1.ipcRenderer.invoke('webview:clear-all-data', partition),
     onWebviewOpenNewTab: (callback) => {
         const handler = (_event, url, webContentsId) => {
             callback(url, webContentsId);
@@ -440,10 +446,42 @@ function createRemoteSshRemoteAPI() {
         },
     };
 }
+const STOP_ALL_SOURCES = ['tray', 'shortcut', 'viewer', 'pane'];
+function stopAllEventOf(v) {
+    if (!v || typeof v !== 'object') {
+        return undefined;
+    }
+    const o = v;
+    const n = o['stoppedAgents'];
+    const src = STOP_ALL_SOURCES.find((s) => s === o['source']);
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || !src) {
+        return undefined;
+    }
+    return { stoppedAgents: n, source: src };
+}
 function actorIdsOf(v) {
     return Array.isArray(v)
         ? v.filter((x) => typeof x === 'string').slice(0, 32)
         : [];
+}
+function activeAgentScopesOf(v) {
+    if (!Array.isArray(v)) {
+        return [];
+    }
+    const out = [];
+    for (const item of v) {
+        if (out.length >= 32) {
+            break;
+        }
+        if (!item || typeof item !== 'object') {
+            continue;
+        }
+        const { actorId, rootConversationId } = item;
+        if (typeof actorId === 'string' && typeof rootConversationId === 'string') {
+            out.push({ actorId, rootConversationId });
+        }
+    }
+    return out;
 }
 function permissionsOf(v) {
     const o = (v && typeof v === 'object' ? v : {});
@@ -451,6 +489,10 @@ function permissionsOf(v) {
         accessibility: o['accessibility'] === true,
         screenRecording: o['screenRecording'] === true,
         screenRecordingNeedsRelaunch: o['screenRecordingNeedsRelaunch'] === true,
+        // One of the two known names; anything else reads as the old one.
+        accessibilityPaneName: o['accessibilityPaneName'] === 'Device Control and Data Access'
+            ? 'Device Control and Data Access'
+            : 'Accessibility',
     };
 }
 const PANE_REGISTRATIONS = [
@@ -468,6 +510,153 @@ function openSettingsResultOf(v) {
         promptedThisSession: o['promptedThisSession'] === true,
         guide: o['guide'] === 'shown' ? 'shown' : 'unavailable',
         appName: typeof name === 'string' ? name.slice(0, 256) : '',
+    };
+}
+/** P0-1B: a parked confirmation from main, only its known fields. */
+function parkedConfirmationOf(v) {
+    if (!v || typeof v !== 'object') {
+        return null;
+    }
+    const o = v;
+    const s = (k, max = 500) => typeof k === 'string' ? k.slice(0, max) : '';
+    const sn = (k, max = 500) => typeof k === 'string' && k ? k.slice(0, max) : null;
+    const el = (o['element'] && typeof o['element'] === 'object' ? o['element'] : {});
+    const crop = o['cropDataUrl'];
+    return {
+        category: s(o['category'], 16),
+        source: o['source'] === 'layer2' ? 'layer2' : 'layer1',
+        ruleId: s(o['ruleId'], 64),
+        appName: s(o['appName'], 120),
+        bundleId: s(o['bundleId'], 255),
+        windowTitle: s(o['windowTitle'], 120),
+        element: {
+            role: s(el['role'], 40),
+            subrole: s(el['subrole'], 40),
+            label: s(el['label'], 120),
+        },
+        method: s(o['method'], 64),
+        textToSend: sn(o['textToSend']),
+        recipient: sn(o['recipient'], 120),
+        host: sn(o['host'], 120),
+        secureField: o['secureField'] === true,
+        agentSays: null,
+        expiresAtMs: typeof o['expiresAtMs'] === 'number' ? o['expiresAtMs'] : 0,
+        canApprove: o['canApprove'] === true && o['secureField'] !== true,
+        cropDataUrl: typeof crop === 'string' && crop.startsWith('data:image/png;base64,')
+            ? crop
+            : null,
+    };
+}
+const CONFIRM_REFUSALS = [
+    'unavailable',
+    'not_shown',
+    'too_soon',
+    'not_focused',
+    'no_user_activation',
+    'cannot_approve',
+    'already_decided',
+];
+/** P0-1B: main's answer to confirmParkedOp. */
+function confirmResultOf(v) {
+    const o = (v && typeof v === 'object' ? v : {});
+    if (o['ok'] === true) {
+        return { ok: true };
+    }
+    const r = CONFIRM_REFUSALS.find((x) => x === o['reason']);
+    return { ok: false, reason: r ?? 'unavailable' };
+}
+/** A real user gesture in this frame (transient user activation). */
+function userActivated() {
+    const a = globalThis.navigator?.userActivation;
+    return a?.isActive === true;
+}
+const OK_REASONS = [
+    'invalid',
+    'denied',
+    'never_always',
+    'unavailable',
+    'full',
+    'not_focused',
+    'no_user_activation',
+    'cannot_always',
+];
+const CONSENT_REFUSALS = [
+    'unavailable',
+    'not_shown',
+    'too_soon',
+    'not_focused',
+    'no_user_activation',
+    'cannot_always',
+    'denied',
+];
+/** P0-1A H2: main's consent card view, only its known fields. */
+function appConsentOf(v) {
+    if (!v || typeof v !== 'object') {
+        return null;
+    }
+    const o = v;
+    const tiers = ['denied', 'never_always', 'normal'];
+    const tier = tiers.find((t) => t === o['tier']);
+    if (typeof o['token'] !== 'string' ||
+        !/^[A-Za-z0-9_-]{22}$/.test(o['token']) ||
+        typeof o['bundleId'] !== 'string' ||
+        !tier) {
+        return null;
+    }
+    const icon = o['iconDataUrl'];
+    return {
+        token: o['token'],
+        bundleId: o['bundleId'].slice(0, 255),
+        name: typeof o['name'] === 'string' ? o['name'].slice(0, 256) : '',
+        iconDataUrl: typeof icon === 'string' && icon.startsWith('data:image/png;base64,')
+            ? icon
+            : null,
+        tier,
+        canAlways: o['canAlways'] === true && tier === 'normal',
+        identityVerified: o['identityVerified'] === true,
+    };
+}
+/** Main's {ok} answer, only its known fields. */
+function okOf(v) {
+    const o = (v && typeof v === 'object' ? v : {});
+    if (o['ok'] === true) {
+        return { ok: true };
+    }
+    const r = OK_REASONS.find((x) => x === o['reason']);
+    return { ok: false, reason: r ?? 'unavailable' };
+}
+/** P0-1A: main's app policies, only their known fields. */
+function appPoliciesOf(v) {
+    const o = (v && typeof v === 'object' ? v : {});
+    const statuses = ['none', 'ok', 'tampered', 'unavailable'];
+    const tiers = ['denied', 'never_always', 'normal'];
+    const status = statuses.find((s) => s === o['status']) ?? 'none';
+    const apps = Array.isArray(o['apps']) ? o['apps'].slice(0, 64) : [];
+    return {
+        status,
+        apps: apps.flatMap((a) => {
+            const x = (a && typeof a === 'object' ? a : {});
+            const policy = x['policy'] === 'always' || x['policy'] === 'never'
+                ? x['policy']
+                : undefined;
+            if (typeof x['bundleId'] !== 'string' || !policy) {
+                return [];
+            }
+            return [
+                {
+                    bundleId: x['bundleId'].slice(0, 255),
+                    name: typeof x['name'] === 'string' ? x['name'].slice(0, 256) : '',
+                    iconDataUrl: typeof x['iconDataUrl'] === 'string' &&
+                        x['iconDataUrl'].startsWith('data:image/png;base64,')
+                        ? x['iconDataUrl']
+                        : null,
+                    policy,
+                    tier: tiers.find((t) => t === x['tier']) ?? 'normal',
+                    identityVerified: x['identityVerified'] === true,
+                    lastUsedAt: typeof x['lastUsedAt'] === 'number' ? x['lastUsedAt'] : null,
+                },
+            ];
+        }),
     };
 }
 const computerPreviewAPI = {
@@ -503,6 +692,16 @@ const computerPreviewAPI = {
             electron_1.ipcRenderer.removeListener('computer-preview:active-agents', handler);
         };
     },
+    getActiveAgentScopes: async () => activeAgentScopesOf(await electron_1.ipcRenderer.invoke('computer-preview:get-active-agent-scopes')),
+    onActiveAgentScopes: (callback) => {
+        const handler = (_event, scopes) => {
+            callback(activeAgentScopesOf(scopes));
+        };
+        electron_1.ipcRenderer.on('computer-preview:active-agent-scopes', handler);
+        return () => {
+            electron_1.ipcRenderer.removeListener('computer-preview:active-agent-scopes', handler);
+        };
+    },
     getPermissions: async () => permissionsOf(await electron_1.ipcRenderer.invoke('computer-permissions:get')),
     openPermissionSettings: async (pane) => {
         if (pane !== 'accessibility' && pane !== 'screenRecording') {
@@ -516,8 +715,110 @@ const computerPreviewAPI = {
     relaunchApp: async () => {
         await electron_1.ipcRenderer.invoke('computer-permissions:relaunch');
     },
+    syncAgentAttention: async (state) => {
+        try {
+            await electron_1.ipcRenderer.invoke('computer-permissions:sync-attention', state);
+        }
+        catch (_e) {
+            // Computer use is off (no handler) or the snapshot was refused.
+        }
+    },
+    getParkedConfirmation: async (displayId) => {
+        if (typeof displayId !== 'string' ||
+            !/^[A-Za-z0-9_-]{22}$/.test(displayId)) {
+            return null;
+        }
+        try {
+            return parkedConfirmationOf(await electron_1.ipcRenderer.invoke('computer-permissions:get-parked-confirmation', displayId));
+        }
+        catch (_e) {
+            return null; // computer use is off
+        }
+    },
+    confirmParkedOp: async (displayId, choice) => {
+        if (!userActivated()) {
+            return { ok: false, reason: 'no_user_activation' };
+        }
+        try {
+            return confirmResultOf(await electron_1.ipcRenderer.invoke('computer-permissions:confirm-parked-op', displayId, choice));
+        }
+        catch (_e) {
+            return { ok: false, reason: 'unavailable' };
+        }
+    },
+    getAppPolicies: async (opts) => {
+        try {
+            return appPoliciesOf(await electron_1.ipcRenderer.invoke('computer-permissions:get-app-policies', opts?.icons === true ? { icons: true } : {}));
+        }
+        catch (_e) {
+            return { status: 'none', apps: [] };
+        }
+    },
+    setAppPolicy: async (bundleId, choice, name) => {
+        if (!userActivated()) {
+            return { ok: false, reason: 'no_user_activation' };
+        }
+        try {
+            return okOf(await electron_1.ipcRenderer.invoke('computer-permissions:set-app-policy', bundleId, choice, name));
+        }
+        catch (_e) {
+            return { ok: false, reason: 'unavailable' };
+        }
+    },
+    getAppConsent: async (appKey) => {
+        if (typeof appKey !== 'string' ||
+            appKey.length === 0 ||
+            appKey.length > 255) {
+            return null;
+        }
+        try {
+            return appConsentOf(await electron_1.ipcRenderer.invoke('computer-permissions:get-app-consent', appKey));
+        }
+        catch (_e) {
+            return null; // computer use is off
+        }
+    },
+    setAppPolicyFromCard: async (token, choice) => {
+        if (!userActivated()) {
+            return { ok: false, reason: 'no_user_activation' };
+        }
+        const v = await electron_1.ipcRenderer
+            .invoke('computer-permissions:set-app-policy-from-card', token, choice)
+            .catch(() => undefined);
+        const o = (v && typeof v === 'object' ? v : {});
+        if (o['ok'] === true) {
+            return { ok: true };
+        }
+        return {
+            ok: false,
+            reason: CONSENT_REFUSALS.find((x) => x === o['reason']) ?? 'unavailable',
+        };
+    },
+    revokeAllAlways: async () => {
+        if (!userActivated()) {
+            return { ok: false, reason: 'no_user_activation' };
+        }
+        try {
+            return okOf(await electron_1.ipcRenderer.invoke('computer-permissions:revoke-all-always'));
+        }
+        catch (_e) {
+            return { ok: false, reason: 'unavailable' };
+        }
+    },
     stopAll: async () => {
         await electron_1.ipcRenderer.invoke('computer-preview:stop-all');
+    },
+    onStopAll: (callback) => {
+        const handler = (_event, raw) => {
+            const e = stopAllEventOf(raw);
+            if (e) {
+                callback(e);
+            }
+        };
+        electron_1.ipcRenderer.on('computer-preview:stopped-all', handler);
+        return () => {
+            electron_1.ipcRenderer.removeListener('computer-preview:stopped-all', handler);
+        };
     },
     stopAgent: async (actorId) => {
         await electron_1.ipcRenderer.invoke('computer-preview:stop-agent', actorId);
@@ -936,6 +1237,7 @@ if (!isRemoteWindow) {
     installCustomFlagOverridesSync();
     installWcvThreeLayerHoleReporter();
 }
+
 
 // Antigravity 2.0 Chinese Localization Engine Enhanced
 (function() {
@@ -6301,7 +6603,115 @@ if (!isRemoteWindow) {
     "Taking Screenshot": "正在截图",
     "Took Screenshot": "已截图",
     "Fetched network request": "已获取网络请求",
-    "Fetching network request": "正在获取网络请求"
+    "Fetching network request": "正在获取网络请求",
+    "Import from Chrome": "从 Chrome 导入",
+    "Select Chrome profile": "选择 Chrome 配置文件",
+    "Chrome profile": "Chrome 配置文件",
+    "Checking Chrome profiles...": "正在检查 Chrome 配置文件...",
+    "Could not check Chrome profiles.": "无法检查 Chrome 配置文件。",
+    "No local Chrome profile available. Managed and work profiles are excluded.": "未找到可用的本地 Chrome 配置文件（已排除受管和工作配置文件）。",
+    "Choose sites to sign into using your Chrome sessions. Nothing is selected until you choose it.": "选择要使用 Chrome 会话登录的网站。在您勾选前不会选中任何网站。",
+    "Import selected": "导入所选",
+    "Search Chrome sites": "搜索 Chrome 网站",
+    "No cookies found for the selected sites in Chrome.": "在 Chrome 中未找到所选网站的 Cookie。",
+    "Copy Chrome remote debugging link": "复制 Chrome 远程调试链接",
+    "Copied Chrome remote debugging link": "已复制 Chrome 远程调试链接",
+    "Sign in directly on Google.": "直接前往 Google 登录。",
+    "Chrome blocked cookie access while running. Open": "Chrome 运行期间阻止了 Cookie 访问。请在 Chrome 中打开",
+    "in Chrome, turn on remote debugging, then try again.": "，开启远程调试后再重试。",
+    "Chrome blocked cookie access while running. Open chrome://inspect/#remote-debugging in Chrome, turn on remote debugging, then try again.": "Chrome 运行期间阻止了 Cookie 访问。请在 Chrome 中打开 chrome://inspect/#remote-debugging，开启远程调试后再重试。",
+    "Back to Browser": "返回浏览器设置",
+    "Back to Cookies by Site": "返回按站点查看 Cookie",
+    "Back to General": "返回常规设置",
+    "Computer app access": "电脑应用访问权限",
+    "Computer use: app permissions": "桌面控制：应用权限",
+    "Sensitive action confirmation": "敏感操作确认",
+    "Confirm sensitive action": "确认敏感操作",
+    "Open to review and confirm": "打开以审核并确认",
+    "Open to review and confirm before the agent continues.": "打开以审核并确认，然后再允许智能体继续。",
+    "Waiting for computer app access approval": "正在等待批准电脑应用访问权限",
+    "Waiting to confirm a sensitive action": "正在等待确认敏感操作",
+    "Action requires your attention": "操作需要您的关注",
+    "Allowed in this conversation": "本次对话中已允许",
+    "Always isn't available for this app.": "此应用不支持“始终允许”。",
+    "App permissions are unavailable right now.": "应用权限当前不可用。",
+    "App permissions were reset: every app asks again.": "应用权限已重置：所有应用将重新询问。",
+    "No apps are set to Always or Never. Choose one when the agent asks to control an app.": "尚未将任何应用设为“始终允许”或“永不允许”。当智能体请求控制应用时可进行选择。",
+    "Revoke all Always": "撤销全部“始终允许”",
+    "This app is blocked for computer use.": "此应用已被禁止用于桌面控制。",
+    "Too many apps are set. Remove one first.": "已设置的应用数量过多，请先移除一个。",
+    "Click in this window, then choose again.": "请先点击此窗口，然后重新选择。",
+    "Couldn't save this change. Try again.": "无法保存此更改，请重试。",
+    "You’re in control": "已由您接管控制",
+    "Review in Hub": "在主界面查看",
+    "Needs confirmation": "需要确认",
+    "Needs permission": "需要权限",
+    "Browser File Downloads": "浏览器文件下载",
+    "Allow or block sites from saving files to your computer through the built-in browser.": "允许或阻止网站通过内置浏览器向您的电脑保存文件。",
+    "Approved Sites": "已批准的网站",
+    "Enable browser agent": "启用浏览器智能体",
+    "Configure the websites the agent can visit or read.": "配置智能体可访问或读取的网站。",
+    "Site Access": "网站访问权限",
+    "Add site": "添加网站",
+    "Wildcard (*) sites are not supported. Enter a specific site like example.com.": "不支持通配符 (*) 站点，请输入具体域名（如 example.com）。",
+    "Opened from": "打开来源：",
+    "— edits here update the single shared list.": "— 此处的编辑会同步更新唯一的共享列表。",
+    "Requesting your permission in Terminal:": "正在终端中请求您的权限：",
+    "Requesting your permission to download from:": "正在请求您的权限以从以下地址下载：",
+    "Requesting your permission to open URL:": "正在请求您的权限以打开链接：",
+    "Requesting your permission to open site:": "正在请求您的权限以打开网站：",
+    "Requesting your permission:": "正在请求您的权限：",
+    "Banked Resets": "备用配额重置",
+    "Refill your Gemini limits to 100%. The soonest-expiring reset is used first.": "将您的 Gemini 额度恢复至 100%，将优先消耗最早到期的重置次数。",
+    "Banked resets cannot be used right now.": "当前无法使用备用配额重置。",
+    "Covered by Banked Resets": "包含在备用配额重置范围内",
+    "Only your Google One family plan manager can redeem banked resets.": "仅 Google One 家庭方案管理员可兑换备用配额重置。",
+    "Your Gemini usage does not need a reset right now (all covered limits are already at 100%).": "您当前的 Gemini 额度无需重置（所有涵盖的额度均已为 100%）。",
+    "Could not reset quota right now. Please try again in a moment.": "当前无法重置配额，请稍后再试。",
+    "Resetting Gemini usage": "正在重置 Gemini 额度",
+    "Gemini quota restored to 100%!": "Gemini 配额已恢复至 100%！",
+    "Use reset": "使用重置",
+    "API Keys": "API 密钥",
+    "Gemini API Key": "Gemini API 密钥",
+    "Add your Google AI Studio key to use Gemini models at API pricing for chats on this computer.": "添加您的 Google AI Studio 密钥，即可在本机对话中按 API 定价使用 Gemini 模型。",
+    "Delete key": "删除密钥",
+    "Credentials": "凭据",
+    "Hide name and email": "隐藏姓名和邮箱",
+    "Hide your name, email, and profile photo from the greeting, settings, and feedback screens.": "在欢迎页、设置和反馈界面隐藏您的姓名、邮箱和头像。",
+    "Hide Seasonal Touches": "隐藏节日装饰效果",
+    "Hide snow": "隐藏飘雪效果",
+    "Hide from Sidebar": "从侧边栏隐藏",
+    "Personal Agents": "个人智能体",
+    "Team Agents": "团队智能体",
+    "New conversation each run": "每次运行新建对话",
+    "Replace Skill": "替换技能",
+    "Add Skill": "添加技能",
+    "Queued for delivery to the agent": "已排队等待发送给智能体",
+    "Delivered to agent": "已发送给智能体",
+    "Environment paused": "环境已暂停",
+    "Update required": "需要更新",
+    "Live browser": "实时浏览器",
+    "Terminal window": "终端窗口",
+    "Search settings": "搜索设置",
+    "Clear answers": "清空回答",
+    "Natural voice": "自然语音",
+    "Voice dictation error": "语音听写错误",
+    "Continue to Sign In": "继续登录",
+    "Send feedback or report a problem.": "发送反馈或报告问题。",
+    "Use /feedback on its own to open the feedback form": "单独输入 /feedback 即可打开反馈表单",
+    "Feedback is not available here": "此处暂不可用反馈功能",
+    "Click to respond to the question.": "点击以回答该问题。",
+    "Click to respond to the questions.": "点击以回答这些问题。",
+    "Never used": "从未使用",
+    "Falcon MCP server URL": "Falcon MCP 服务器 URL",
+    "Your CrowdStrike Falcon MCP server URL": "您的 CrowdStrike Falcon MCP 服务器 URL",
+    "CSV spreadsheet attachment": "CSV 表格附件",
+    "Document attachment": "文档附件",
+    "JSON attachment": "JSON 附件",
+    "Markdown attachment": "Markdown 附件",
+    "PDF attachment": "PDF 附件",
+    "Video attachment": "视频附件",
+    "Zip attachment": "压缩包附件"
 };
 
   const coreWords = {
@@ -9874,6 +10284,49 @@ if (!isRemoteWindow) {
 
     if (/^Invalid embed:\s*(.+)$/.test(trimmed)) {
       const fixed = trimmed.replace(/^Invalid embed:\s*(.+)$/, (_m, msg) => '无效嵌入：' + msg);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    // ===== Antigravity v2.38.0 动态规则：Chrome Cookie 导入 / 桌面控制应用权限 / 侧边栏项 / 配额重置（全回调函数 $-安全） =====
+    if (/^Always allow (.+) \(still asks before deleting or sending\)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Always allow (.+) \(still asks before deleting or sending\)$/, (_m, app) => '始终允许 ' + app + '（删除或发送前仍会询问）');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Never allow (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Never allow (.+)$/, (_m, app) => '永不允许 ' + app);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Always isn['’]t offered for (.+?): it can reach your messages, files or the web\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Always isn['’]t offered for (.+?): it can reach your messages, files or the web\.$/, (_m, app) => '不支持为 ' + app + ' 设置“始终允许”：该应用可访问您的消息、文件或网络。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Import cookies from Chrome \(([^)]+)\)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Import cookies from Chrome \(([^)]+)\)$/, (_m, count) => '从 Chrome 导入 Cookie (' + count + ')');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Permission:\s*(.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Permission:\s*(.+)$/, (_m, act) => '权限：' + act);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Select Sidebar Item (\d+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Select Sidebar Item (\d+)$/, (_m, n) => '选择侧边栏第 ' + n + ' 项');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^(\d+)\s+available$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^(\d+)\s+available$/, (_m, n) => n + ' 次可用');
       cacheSet(trimmed, fixed);
       return replaceTrimmed(text, trimmed, fixed);
     }
