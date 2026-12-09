@@ -69,6 +69,7 @@ const tests = [
   'ticket-61-v2360-features.test.js',
   'ticket-62-v2370-features.test.js',
   'ticket-63-v2380-features.test.js',
+  'ticket-64-v2390-features.test.js',
   'check-injection-syntax.js',
   'verify-ready-asar.js',
   'asar-version.test.js',

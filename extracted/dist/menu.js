@@ -592,6 +592,19 @@ const menuTranslationMap = {
   'Application Menu': '应用菜单',
   'For Me': '仅自己使用',
   'For My Team': '团队共享',
+  // 2.39.0 稍后提醒、消息链接与会话话题右键菜单补齐
+  'Wake now': '立即唤醒',
+  'Snooze': '稍后提醒',
+  'In 1 hour': '1 小时后',
+  'In 3 hours': '3 小时后',
+  'Tomorrow': '明天',
+  'Next week': '下周',
+  'Copy text': '复制文本',
+  'Copy message link': '复制消息链接',
+  'Copy thread link': '复制话题链接',
+  'Quote in reply': '引用回复',
+  'Reply in thread': '在话题中回复',
+  'Open conversation': '打开对话',
 };
 function translateMenu(menuItem) {
   if (menuItem.label && menuTranslationMap[menuItem.label]) {

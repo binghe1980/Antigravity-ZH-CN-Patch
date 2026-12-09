@@ -4,6 +4,22 @@
 
 ---
 
+## v2.39.0 (2026-12-09) — 精准适配官方 2.39.0 版本：同步前台分屏模块、重构托盘补丁与 icon.ico 官方解包对齐、稍后提醒/引导式模型选择/方案计费/备用配额重置/语音反馈全量补齐
+
+### 1. 官方 v2.39.0 主进程差异同步与原生瘦身包重编
+- **主进程模块全量对齐（+1 新增 / 54 更新）**：基于纯净官方 `Antigravity v2.39.0` 原版 `app.asar`（`isLocalizedAsar === false`）同步官方新增的 `dist/computer/fgStage.js`（桌面控制前台 38%/62% 并排分屏控制器）与 54 个更新模块至 `extracted/dist/`。
+- **适配官方托盘重构与上下文菜单补齐**：在 `localize.js` 升级 `dist/tray.js` 补丁以兼容 v2.39.0 重构的 `formatRunningAgentsLabel(count)` 及 `insertTrayMenuItem` 的 `offset + position` 偏移（同时保留旧版兼容）；更新 `dist/computer/desktopTrayController.js` 匹配多行 `'Stop all desktop agents'` ➔ `'停止全部桌面智能体'`；在 `dist/ipcHandlers.js` 补齐稍后提醒/唤醒、复制消息/话题链接与引用回复等 12 项原生右键菜单；全量 29 组主进程补丁点实现 **`0` 跳过 100% 命中**。
+- **版本门禁与官方双解包规格对齐**：同步将 `localize.js`、`package.json`、`extracted/package.json`、`install_mac.sh`、`index.html` 与 `app.asar.ready` 升至 **`2.39.0`**；打包升级为 `--unpack "icon.ico" --unpack-dir "**/chrome-devtools-mcp"`，使 `app.asar.unpacked` 的 378 项解包头与官方原版 100% 一致，`app.asar.ready` 精确为 **`8,719,591` 字节（`8.32 MiB`）**。
+
+### 2. v2.39.0 内嵌前端全量扫漏与动态规则增强（词典总计 5,615 键 0 重复，+8 组 `$`-安全动态规则）
+- **v2.39.0 Web UI 增量补齐（`+150` 条零重复词条，同步修正 `Clear answers` ➔ `回答清晰`）**：覆盖收件箱稍后提醒与唤醒（`Snooze`/`Snoozed`/`Wake now`/`In 1 hour`/`In 3 hours`/`Tomorrow`/`Next week`）、引导式模型选择（`Guided model selection`）、智能体表情动画（`Agent emotes`）与节日装饰（`Seasonal touches`）、语音通话评分与 12 项反馈标签（`Rate call`/`Misheard me`/`Got it done`/`Fast replies` 等）、方案选择与企业计费/AI Credits 提示（`Select plan`/`Your plans`/`No plan found`/`Organization prepaid AI credits are empty`/`Pay-as-you-go usage is not enabled`）、备用配额重置确认弹窗（`Use 1 banked reset?`/`Reset Gemini usage`）、桌面控制隐私遮罩与远程主控窗口（`Open Desktop Hub window required`/`Window hidden for privacy`/`Screen is locked`/`Computer is working`）、派生对话删除提示、自定义快捷键、插件面板状态与远程 MCP 服务器配置。
+- **全回调函数 `$`-安全动态规则（`+8` 组）**：新增 `N banked resets`、`, expires ...`、`Until Tomorrow, ...`、`Until ...`（时间点）、`Permission for ...`、`... is minimized`、`Permanently delete your ... conversations...`、`Delete all ... data` 共 8 组纯回调函数动态规则，杜绝 `$1`/`$&` 模板替换风险并保持二次翻译幂等。
+
+### 3. 全链路验证与测试门禁
+- 新增并注册 [`ticket-64-v2390-features.test.js`](tests/ticket-64-v2390-features.test.js)；全工程 **72/72 组 TDD 自动化测试套件 100% ALL GREEN**，全部 202 个 `extracted/dist/**/*.js` 通过 `node --check`、`bash -n install_mac.sh` 通过。
+
+---
+
 ## v2.38.0 (2026-12-04) — 精准适配官方 2.38.0 大版本：同步 23 个新增主进程模块、桌面控制托盘与通知汉化、Chrome Cookie 导入/应用权限/备用配额重置全量覆盖
 
 ### 1. 官方 v2.38.0 主进程差异同步与原生瘦身包重编

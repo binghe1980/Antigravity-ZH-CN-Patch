@@ -70,7 +70,7 @@ assert.ok(readyHeader.files?.dist?.files?.['chromeCookieImporter.js'], 'app.asar
 assert.ok(readyHeader.files?.dist?.files?.computer?.files?.['desktopTrayController.js'], 'app.asar.ready 应包含 v2.38.0 新增的 dist/computer/desktopTrayController.js');
 
 const desktopTrayJs = fs.readFileSync(path.join(ROOT, 'extracted', 'dist', 'computer', 'desktopTrayController.js'), 'utf8');
-assert.ok(desktopTrayJs.includes("'需要确认'") && desktopTrayJs.includes("'在主界面查看'") && desktopTrayJs.includes("'停止全部智能体'"), 'desktopTrayController.js 必须已完成中文菜单项汉化');
+assert.ok(desktopTrayJs.includes("'需要确认'") && desktopTrayJs.includes("'在主界面查看'") && (desktopTrayJs.includes("'停止全部桌面智能体'") || desktopTrayJs.includes("'停止全部智能体'")), 'desktopTrayController.js 必须已完成中文菜单项汉化');
 const computerTrayJs = fs.readFileSync(path.join(ROOT, 'extracted', 'dist', 'computer', 'computerTray.js'), 'utf8');
 assert.ok(computerTrayJs.includes("'有智能体需要您的确认'") && computerTrayJs.includes("'有智能体需要您的权限'"), 'computerTray.js 必须已完成原生通知标题汉化');
 console.log(`[通过] 2. app.asar.ready (${readyStat.size} bytes) 版本 2.38.0、新增模块、桌面控制托盘汉化与官方解包头全部一致`);

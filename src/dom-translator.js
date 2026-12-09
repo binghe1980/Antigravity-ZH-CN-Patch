@@ -3500,6 +3500,58 @@
       cacheSet(trimmed, fixed);
       return replaceTrimmed(text, trimmed, fixed);
     }
+
+    // ===== Antigravity v2.39.0 动态规则：备用配额重置 / 稍后提醒时间 / 应用权限 / 窗口最小化 / 云端数据删除（全回调函数 $-安全） =====
+    if (/^(\d+)\s+banked resets?$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^(\d+)\s+banked resets?$/, (_m, n) => n + ' 次备用配额重置');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^,\s*expires\s+(.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^,\s*expires\s+(.+)$/, (_m, dateText) => '，有效期至 ' + dateText);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Until Tomorrow,\s*(.+)\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Until Tomorrow,\s*(.+)\.$/, (_m, timeText) => '暂停提醒至明天 ' + timeText + '。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Until\s+((?:(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\s+)?\d{1,2}:\d{2}(?:\s*[AP]M)?)\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Until\s+((?:(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\s+)?\d{1,2}:\d{2}(?:\s*[AP]M)?)\.$/, (_m, timeText) => '暂停提醒至 ' + timeText + '。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Permission for\s+(.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Permission for\s+(.+)$/, (_m, app) => app + ' 的权限');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^(.+?)\s+is minimized$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^(.+?)\s+is minimized$/, (_m, title) => title + ' 已最小化');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Permanently delete your\s+(.+?)\s+conversations, projects, scheduled tasks, connected plugins and settings\. Data in the desktop app and your Google account are not affected\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(
+        /^Permanently delete your\s+(.+?)\s+conversations, projects, scheduled tasks, connected plugins and settings\. Data in the desktop app and your Google account are not affected\.$/,
+        (_m, surface) => '永久删除您的 ' + surface + ' 对话、项目、定时任务、已连接插件和设置。桌面客户端与您的 Google 账号中的数据不受影响。'
+      );
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Delete all\s+(.+?)\s+data$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Delete all\s+(.+?)\s+data$/, (_m, label) => '删除全部 ' + label + ' 数据');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
     // 5. 大小写不敏感词典查找与末尾标点剥离重拼（O(1)，命中写入 stringCache）
     const caseInsensitiveHit = lowerDictionary.get(trimmed.toLowerCase());
     if (caseInsensitiveHit !== undefined) {

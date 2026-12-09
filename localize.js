@@ -29,8 +29,8 @@ const {
   findAvailablePatch,
 } = require('./auto-restore');
 
-const CURRENT_VERSION = '2.38.0';
-const RELEASE_VERSION = '2.38.0'; // 补丁发版追踪号；CURRENT_VERSION 保持与目标客户端及 app.asar.ready 一致
+const CURRENT_VERSION = '2.39.0';
+const RELEASE_VERSION = '2.39.0'; // 补丁发版追踪号；CURRENT_VERSION 保持与目标客户端及 app.asar.ready 一致
 
 function compareVersions(v1, v2) {
   const parse = (v) => {
@@ -684,6 +684,19 @@ const menuTranslationMap = {
   'Application Menu': '应用菜单',
   'For Me': '仅自己使用',
   'For My Team': '团队共享',
+  // 2.39.0 稍后提醒、消息链接与会话话题右键菜单补齐
+  'Wake now': '立即唤醒',
+  'Snooze': '稍后提醒',
+  'In 1 hour': '1 小时后',
+  'In 3 hours': '3 小时后',
+  'Tomorrow': '明天',
+  'Next week': '下周',
+  'Copy text': '复制文本',
+  'Copy message link': '复制消息链接',
+  'Copy thread link': '复制话题链接',
+  'Quote in reply': '引用回复',
+  'Reply in thread': '在话题中回复',
+  'Open conversation': '打开对话',
 };
 function translateMenu(menuItem) {
   if (menuItem.label && menuTranslationMap[menuItem.label]) {
@@ -716,17 +729,33 @@ function translateMenu(menuItem) {
     `if (typeof translateMenu === 'function') { menu.items.forEach(translateMenu); } electron_1.Menu.setApplicationMenu(menu);`
   );
 
-  // 4. Localize dist/tray.js (Native System Tray + Async WSL/Reopen items)
+  // 4. Localize dist/tray.js (Native System Tray + Async WSL/Reopen items, compatible with v2.39.0+)
   const trayPath = path.join(targetExtractDir, 'dist', 'tray.js');
-  replaceInFile(
-    trayPath,
-    `countItem.label =
+  const trayRaw = fs.readFileSync(trayPath, 'utf-8');
+  if (trayRaw.includes('function formatRunningAgentsLabel(count)')) {
+    replaceInFile(
+      trayPath,
+      `function formatRunningAgentsLabel(count) {
+    return ((count > 0 ? \`\${count}\` : 'No') +
+        ' agent' +
+        (count === 1 ? '' : 's') +
+        ' running');
+}`,
+      `function formatRunningAgentsLabel(count) {
+    return count > 0 ? \`\${count} 个智能体运行中\` : '没有智能体在运行';
+}`
+    );
+  } else {
+    replaceInFile(
+      trayPath,
+      `countItem.label =
                 (count > 0 ? \`\${count}\` : 'No') +
                     ' agent' +
                     (count === 1 ? '' : 's') +
                     ' running';`,
-    `countItem.label = count > 0 ? \`\${count} 个智能体运行中\` : '没有智能体在运行';`
-  );
+      `countItem.label = count > 0 ? \`\${count} 个智能体运行中\` : '没有智能体在运行';`
+    );
+  }
   replaceInFile(
     trayPath,
     `contextMenu = electron_1.Menu.buildFromTemplate(actions);`,
@@ -738,15 +767,27 @@ function translateMenu(menuItem) {
     });
     contextMenu = electron_1.Menu.buildFromTemplate(translatedActions);`
   );
-  replaceInFile(
-    trayPath,
-    '    contextMenu.insert(Math.min(position, contextMenu.items.length), new electron_1.MenuItem(options));',
-    `    if (options && typeof options === 'object') {
+  if (trayRaw.includes('Math.min(offset + position, contextMenu.items.length)')) {
+    replaceInFile(
+      trayPath,
+      '    contextMenu.insert(Math.min(offset + position, contextMenu.items.length), new electron_1.MenuItem(options));',
+      `    if (options && typeof options === 'object') {
+        if (options.label === 'Connect to WSL') options = { ...options, label: '连接到 WSL' };
+        else if (options.label === 'Reopen Locally') options = { ...options, label: '在本地重新打开' };
+    }
+    contextMenu.insert(Math.min(offset + position, contextMenu.items.length), new electron_1.MenuItem(options));`
+    );
+  } else {
+    replaceInFile(
+      trayPath,
+      '    contextMenu.insert(Math.min(position, contextMenu.items.length), new electron_1.MenuItem(options));',
+      `    if (options && typeof options === 'object') {
         if (options.label === 'Connect to WSL') options = { ...options, label: '连接到 WSL' };
         else if (options.label === 'Reopen Locally') options = { ...options, label: '在本地重新打开' };
     }
     contextMenu.insert(Math.min(position, contextMenu.items.length), new electron_1.MenuItem(options));`
-  );
+    );
+  }
 
   // 5. Localize dist/loadingOverlay.js (Legacy splash text guard — v2.32.2+ uses textless SVG logo)
   const loadingOverlayPath = path.join(targetExtractDir, 'dist', 'loadingOverlay.js');
@@ -1021,6 +1062,19 @@ const contextMenuTranslationMap = {
   'Application Menu': '应用菜单',
   'For Me': '仅自己使用',
   'For My Team': '团队共享',
+  // 2.39.0 稍后提醒、消息链接与会话话题右键菜单补齐
+  'Wake now': '立即唤醒',
+  'Snooze': '稍后提醒',
+  'In 1 hour': '1 小时后',
+  'In 3 hours': '3 小时后',
+  'Tomorrow': '明天',
+  'Next week': '下周',
+  'Copy text': '复制文本',
+  'Copy message link': '复制消息链接',
+  'Copy thread link': '复制话题链接',
+  'Quote in reply': '引用回复',
+  'Reply in thread': '在话题中回复',
+  'Open conversation': '打开对话',
 };
 function translateContextLabel(lbl) {
   if (!lbl) return '';
@@ -2134,7 +2188,12 @@ function describeSshConfigProblem(file, { what, why, fix }) {
     );
     replaceInFile(desktopTrayCtrlPath, "items.push({ label: 'Review in Hub', click: () => a.review(r) });", "items.push({ label: '在主界面查看', click: () => a.review(r) });");
     replaceInFile(desktopTrayCtrlPath, "label: r.status === 'needs_confirmation' ? 'Deny && Stop' : 'Stop',", "label: r.status === 'needs_confirmation' ? '拒绝并停止' : '停止',");
-    replaceInFile(desktopTrayCtrlPath, "{ id: exports.TRAY_STOP_ALL_ID, label: 'Stop all agents', click: () => a.stopAll() },", "{ id: exports.TRAY_STOP_ALL_ID, label: '停止全部智能体', click: () => a.stopAll() },");
+    const desktopTrayRaw = fs.readFileSync(desktopTrayCtrlPath, 'utf-8');
+    if (desktopTrayRaw.includes("label: 'Stop all desktop agents',")) {
+      replaceInFile(desktopTrayCtrlPath, "label: 'Stop all desktop agents',", "label: '停止全部桌面智能体',");
+    } else {
+      replaceInFile(desktopTrayCtrlPath, "{ id: exports.TRAY_STOP_ALL_ID, label: 'Stop all agents', click: () => a.stopAll() },", "{ id: exports.TRAY_STOP_ALL_ID, label: '停止全部智能体', click: () => a.stopAll() },");
+    }
   }
 
   // 29. Localize dist/computer/computerTray.js (v2.38.0 macOS 桌面控制原生系统通知标题)
@@ -2223,7 +2282,7 @@ async function runLocalizationWorkflow(appDir) {
 
       log('正在将修改后的文件重新打包为 app.asar...');
       try {
-        runAsarCli(['pack', tempExtractDir, tempAsar, '--unpack-dir', '**/chrome-devtools-mcp']);
+        runAsarCli(['pack', tempExtractDir, tempAsar, '--unpack', 'icon.ico', '--unpack-dir', '**/chrome-devtools-mcp']);
         log('打包成功。');
       } catch (e) {
         throw new Error('打包新 asar 失败: ' + e.message);

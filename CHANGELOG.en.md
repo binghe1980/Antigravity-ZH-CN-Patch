@@ -4,6 +4,22 @@ This document tracks all version releases, core architecture adaptations, and fe
 
 ---
 
+## v2.39.0 (2026-12-09) — Official v2.39.0 Support: Foreground Stage Sync, Tray Refactor & `icon.ico` Unpack Parity, Snooze / Guided Models / Plan Picker / Voice Feedback & Remote MCP Coverage
+
+### 1. Official v2.39.0 Main-Process Sync & Dual-Unpack Parity Build
+- **Full Main-Process Module Sync (+1 Added / 54 Updated)**: Audited the clean upstream `Antigravity v2.39.0` archive (`isLocalizedAsar === false`), synced newly added `dist/computer/fgStage.js` (foreground side-by-side 38%/62% stage layout controller) and 54 updated modules into `extracted/dist/`.
+- **Tray Refactor Adaptation & Native Context Menu Additions**: Updated `localize.js` for v2.39.0's refactored `formatRunningAgentsLabel(count)` and `offset + position` in `dist/tray.js` (keeping backward compatibility for older releases), matched the multi-line `'Stop all desktop agents'` item in `dist/computer/desktopTrayController.js`, and added 12 new Snooze/message-link/quote native context menu entries in `dist/ipcHandlers.js`; all 29 main-process patch sections hit with **`0` skips**.
+- **Version Gate Alignment & Official Unpack Spec Parity**: Bumped `localize.js`, `package.json`, `extracted/package.json`, `install_mac.sh`, `index.html`, and `app.asar.ready` to **`2.39.0`**, packing with `--unpack "icon.ico" --unpack-dir "**/chrome-devtools-mcp"` for exact 378-entry `app.asar.unpacked` header parity at **`8,719,591` bytes (`8.32 MiB`)**.
+
+### 2. v2.39.0 Embedded Frontend Coverage & `$`-Safe Dynamic Rules (`5,615` Zero-Duplicate Keys, +8 Dynamic Rules)
+- **v2.39.0 Web UI Coverage (+150 Zero-Duplicate Entries, plus refined `Clear answers` translation)**: Localized Inbox Snooze/Wake presets (`Snooze`, `Snoozed`, `Wake now`, `In 1 hour`, `In 3 hours`, `Tomorrow`, `Next week`), `Guided model selection`, `Agent emotes`, `Seasonal touches`, Voice Call rating & feedback chips, Plan Picker & Enterprise billing / AI Credits / Banked Reset confirmation modal, Computer Use privacy states & `Open Desktop Hub window required`, forked conversation deletion views, `Customize Shortcuts`, plugin panel states, and remote MCP server setup.
+- **8 Callback-Only `$`-Safe Dynamic Rules**: Added idempotent callback rules for `N banked resets`, `, expires ...`, `Until Tomorrow, ...`, `Until <time>.`, `Permission for ...`, `... is minimized`, `Permanently delete your ... conversations...`, and `Delete all ... data`.
+
+### 3. Verification & Test Gate
+- Added and registered `ticket-64-v2390-features.test.js`; **72/72 TDD test suites 100% ALL GREEN**, with all 202 `extracted/dist/**/*.js` files passing `node --check` and `bash -n install_mac.sh` passing.
+
+---
+
 ## v2.38.0 (2026-12-04) — Official v2.38.0 Major Release Support: +23 Main-Process Modules, Computer Tray & Notifications, Chrome Cookie Import, App Permissions & Banked Resets
 
 ### 1. Official v2.38.0 Main-Process Sync & Slim Unpack-Parity Build
