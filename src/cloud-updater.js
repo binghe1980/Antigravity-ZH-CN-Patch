@@ -78,7 +78,7 @@ function validateGitHubUrl(input, { isApi = false, repo = DEFAULT_REPO } = {}) {
   return url;
 }
 
-function openHttpsStream(inputUrl, { isApi = false, repo = DEFAULT_REPO, request = https.request, timeoutMs = 20000, redirects = 0 } = {}) {
+function openHttpsStream(inputUrl, { isApi = false, repo = DEFAULT_REPO, request = https.request, timeoutMs = 20000, redirects = 0, followRedirects = true, method = 'GET' } = {}) {
   const url = validateGitHubUrl(inputUrl, { isApi, repo });
   return new Promise((resolve, reject) => {
     let req;
@@ -90,9 +90,9 @@ function openHttpsStream(inputUrl, { isApi = false, repo = DEFAULT_REPO, request
       if (isApi && process.env.GITHUB_TOKEN) {
         headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
       }
-      req = request(url, { headers, rejectUnauthorized: true }, (res) => {
+      req = request(url, { method, headers, rejectUnauthorized: true }, (res) => {
         const code = res.statusCode || 0;
-        if ([301, 302, 303, 307, 308].includes(code)) {
+        if (followRedirects && [301, 302, 303, 307, 308].includes(code)) {
           res.on('error', () => {});
           res.resume();
           if (redirects >= MAX_REDIRECTS || !res.headers.location) {
@@ -101,7 +101,7 @@ function openHttpsStream(inputUrl, { isApi = false, repo = DEFAULT_REPO, request
           }
           try {
             const nextUrl = new URL(res.headers.location, url).toString();
-            resolve(openHttpsStream(nextUrl, { isApi, repo, request, timeoutMs, redirects: redirects + 1 }));
+            resolve(openHttpsStream(nextUrl, { isApi, repo, request, timeoutMs, redirects: redirects + 1, followRedirects, method }));
           } catch (e) {
             reject(e);
           }
@@ -198,7 +198,10 @@ async function resolveExpectedSha256(release, patchAsset, sumsAsset, opts = {}) 
   const apiDigest = normalizeAssetDigest(patchAsset && patchAsset.digest);
   let sumsDigest = null;
 
-  if (sumsAsset && sumsAsset.browser_download_url) {
+  if (release && typeof release._prefetchedSumsText === 'string') {
+    const parsed = parseSha256Sums(release._prefetchedSumsText);
+    sumsDigest = parsed.get(patchAsset.name) || parsed.get('app.asar.ready') || parsed.get('app.asar') || null;
+  } else if (sumsAsset && sumsAsset.browser_download_url) {
     const text = await fetchText(sumsAsset.browser_download_url, opts);
     const parsed = parseSha256Sums(text);
     sumsDigest = parsed.get(patchAsset.name) || parsed.get('app.asar.ready') || parsed.get('app.asar') || null;
@@ -214,26 +217,136 @@ async function resolveExpectedSha256(release, patchAsset, sumsAsset, opts = {}) 
   return finalHash;
 }
 
-async function fetchReleaseByVersion(version, opts = {}) {
+function isRateLimitError(err) {
+  return Boolean(err && (err.statusCode === 403 || err.statusCode === 429));
+}
+
+/**
+ * Zero-rate-limit fallback via github.com/releases/download/<tag>/SHA256SUMS.txt.
+ * Avoids api.github.com's 60 req/hr unauthenticated IP quota (commonly hit on shared proxy/NAT IPs)
+ * while still strictly requiring a verified SHA-256 manifest from official github.com HTTPS hosts.
+ */
+async function fetchReleaseByVersionViaWeb(version, opts = {}) {
   const repo = opts.repo || DEFAULT_REPO;
   const norm = normalizeVersion(version);
   if (!norm) return null;
 
   for (const tag of [`v${norm}`, norm]) {
-    const url = `https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`;
-    const res = await fetchJson(url, opts);
-    if (res.statusCode === 200 && res.data) {
-      return res.data;
+    const sumsUrl = `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/SHA256SUMS.txt`;
+    const res = await openHttpsStream(sumsUrl, { ...opts, isApi: false });
+    const code = res.statusCode || 0;
+    if (code === 404) {
+      res.resume();
+      continue;
     }
+    if (code < 200 || code >= 300) {
+      res.resume();
+      const err = new Error(`查询 GitHub 发布页失败 (HTTP ${code})`);
+      err.statusCode = code;
+      throw err;
+    }
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of res) {
+      total += chunk.length;
+      if (total > MAX_SUMS_BYTES) {
+        res.destroy();
+        throw new Error('校验文件体积异常');
+      }
+      chunks.push(chunk);
+    }
+    const text = Buffer.concat(chunks).toString('utf-8');
+    const parsed = parseSha256Sums(text);
+    const assetName = parsed.has('app.asar.ready')
+      ? 'app.asar.ready'
+      : parsed.has('app.asar')
+        ? 'app.asar'
+        : null;
+    if (!assetName) {
+      continue;
+    }
+    const hash = parsed.get(assetName);
+    return {
+      tag_name: tag,
+      html_url: `https://github.com/${repo}/releases/tag/${encodeURIComponent(tag)}`,
+      assets: [
+        {
+          name: assetName,
+          browser_download_url: `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${assetName}`,
+          digest: `sha256:${hash}`,
+        },
+        {
+          name: 'SHA256SUMS.txt',
+          browser_download_url: sumsUrl,
+        },
+      ],
+      _prefetchedSumsText: text,
+      _viaWebFallback: true,
+    };
   }
   return null;
+}
+
+/**
+ * Zero-rate-limit fallback via github.com/<repo>/releases/latest HTTP 302 Location header.
+ */
+async function fetchLatestReleaseViaWeb(opts = {}) {
+  const repo = opts.repo || DEFAULT_REPO;
+  const latestUrl = `https://github.com/${repo}/releases/latest`;
+  const res = await openHttpsStream(latestUrl, { ...opts, isApi: false, followRedirects: false });
+  const code = res.statusCode || 0;
+  res.resume();
+  if ([301, 302, 303, 307, 308].includes(code) && res.headers && res.headers.location) {
+    const loc = new URL(res.headers.location, latestUrl);
+    if (loc.hostname !== 'github.com') return null;
+    const prefix = `/${repo}/releases/tag/`;
+    if (!loc.pathname.startsWith(prefix)) return null;
+    const tag = decodeURIComponent(loc.pathname.slice(prefix.length).replace(/\/+$/, ''));
+    if (!tag) return null;
+    return {
+      tag_name: tag,
+      html_url: loc.toString(),
+      assets: [],
+      _viaWebFallback: true,
+    };
+  }
+  return null;
+}
+
+async function fetchReleaseByVersion(version, opts = {}) {
+  const repo = opts.repo || DEFAULT_REPO;
+  const norm = normalizeVersion(version);
+  if (!norm) return null;
+
+  try {
+    for (const tag of [`v${norm}`, norm]) {
+      const url = `https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`;
+      const res = await fetchJson(url, opts);
+      if (res.statusCode === 200 && res.data) {
+        return res.data;
+      }
+    }
+    return null;
+  } catch (err) {
+    if (isRateLimitError(err)) {
+      return fetchReleaseByVersionViaWeb(version, opts);
+    }
+    throw err;
+  }
 }
 
 async function fetchLatestRelease(opts = {}) {
   const repo = opts.repo || DEFAULT_REPO;
   const url = `https://api.github.com/repos/${repo}/releases/latest`;
-  const res = await fetchJson(url, opts);
-  return res.statusCode === 200 ? res.data : null;
+  try {
+    const res = await fetchJson(url, opts);
+    return res.statusCode === 200 ? res.data : null;
+  } catch (err) {
+    if (isRateLimitError(err)) {
+      return fetchLatestReleaseViaWeb(opts);
+    }
+    throw err;
+  }
 }
 
 /**

@@ -250,6 +250,44 @@ function makeReleaseJson(version, patchBuf) {
     const ins4 = await inspectClientAndCloud({ appDir: app4, request: mockReq });
     check('远古版本 v2.10.0 返回 CLIENT_TOO_OLD 引导先升级客户端', ins4.state === 'CLIENT_TOO_OLD' && ins4.latestReleaseVersion === '2.37.0', true);
 
+    // 5b. Scenario E: GitHub API returns HTTP 403 (shared proxy/NAT IP rate limit) -> seamless zero-rate-limit Web fallback
+    const rateLimitedRoutes = {
+      'https://api.github.com/repos/binghe1980/Antigravity-ZH-CN-Patch/releases/tags/v2.37.0': {
+        status: 403,
+        body: '{"message":"API rate limit exceeded"}',
+      },
+      'https://api.github.com/repos/binghe1980/Antigravity-ZH-CN-Patch/releases/tags/v2.38.0': {
+        status: 403,
+        body: '{"message":"API rate limit exceeded"}',
+      },
+      'https://api.github.com/repos/binghe1980/Antigravity-ZH-CN-Patch/releases/latest': {
+        status: 403,
+        body: '{"message":"API rate limit exceeded"}',
+      },
+      'https://github.com/binghe1980/Antigravity-ZH-CN-Patch/releases/latest': {
+        redirect: 'https://github.com/binghe1980/Antigravity-ZH-CN-Patch/releases/tag/v2.37.0',
+      },
+      'https://github.com/binghe1980/Antigravity-ZH-CN-Patch/releases/download/v2.37.0/SHA256SUMS.txt': {
+        body: `${v2370Sha}  app.asar.ready\n`,
+      },
+    };
+    const rateLimitedReq = createMockHttpsRequest(rateLimitedRoutes);
+    const ins403Match = await inspectClientAndCloud({ appDir: app1, request: rateLimitedReq });
+    check(
+      'GitHub API 遇 403 限流时自动切换免限流网页直连并精准命中 v2.37.0 汉化包',
+      ins403Match.state === 'READY_TO_UPDATE' &&
+        ins403Match.latestReleaseVersion === '2.37.0' &&
+        ins403Match.expectedSha256 === v2370Sha &&
+        Boolean(ins403Match.matchedRelease && ins403Match.matchedRelease._viaWebFallback),
+      true
+    );
+    const ins403Ahead = await inspectClientAndCloud({ appDir: app2, request: rateLimitedReq });
+    check(
+      'GitHub API 遇 403 限流且客户端抢先升级时，免限流回退仍准确返回 AWAITING_ADAPTATION',
+      ins403Ahead.state === 'AWAITING_ADAPTATION' && ins403Ahead.latestReleaseVersion === '2.37.0',
+      true
+    );
+
     // 6. Security gate: tampered download rejected
     const badRoutes = {
       'https://github.com/binghe1980/Antigravity-ZH-CN-Patch/releases/download/v2.37.0/app.asar.ready': {
