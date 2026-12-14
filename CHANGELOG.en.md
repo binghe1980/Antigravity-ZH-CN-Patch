@@ -4,6 +4,22 @@ This document tracks all version releases, core architecture adaptations, and fe
 
 ---
 
+## v2.40.0 (2026-12-14) — Official v2.40.0 Support: +3 Main-Process Modules, Shared Window Controls & SSH Refactor Patches, Workspace Trust / Computer Use Privacy / Browser Split View & Voice Dictation Coverage
+
+### 1. Official v2.40.0 Main-Process Sync & Dual-Unpack Parity Build
+- **Full Main-Process Module Sync (+3 Added / 68 Updated)**: Audited the clean upstream `Antigravity v2.40.0` archive (`isLocalizedAsar === false`), synced newly added `dist/certTrust.js`, `dist/actuator/rendererProxy.js`, and `dist/desktopHost/finalScreenshots.js` plus 68 updated modules into `extracted/dist/`.
+- **Shared Window Controls & Remote SSH Refactor Adaptation**: Added Section 30 in `localize.js` for the extracted `dist/customWindowControls.js` (`WINDOW_CONTROL_LABELS` `Minimize`/`Maximize`/`Close`), adapted `dist/remote/disconnectedPage.js` for `BODY_BUTTON_LABELS` (preserving backward compatibility), guarded removed legacy `restartSheet` hooks in `dist/remote/remoteManager.js`, and localized the new `SERVER_TOO_OLD` error; all 30 main-process patch sections hit with **`0` skips**.
+- **Version Gate Alignment & Official Unpack Spec Parity**: Bumped `localize.js`, `package.json`, `extracted/package.json`, `install_mac.sh`, `index.html`, and `app.asar.ready` to **`2.40.0`**, packing with `--unpack "icon.ico" --unpack-dir "**/chrome-devtools-mcp"` for exact 378-entry `app.asar.unpacked` header parity at **`9,050,937` bytes (`8.63 MiB`)**.
+
+### 2. v2.40.0 Embedded Frontend Coverage & `$`-Safe Dynamic Rules (`5,776` Zero-Duplicate Keys, +7 Dynamic Rules)
+- **v2.40.0 Web UI Coverage (+161 Zero-Duplicate Entries)**: Localized Workspace Trust & Restricted Mode (`This project is in Restricted Mode`, `Stay restricted`, `Untrust`, `Untrusted folders`, `Workspace Trust is not available`), Computer Use privacy redaction & takeover timeouts (`A password or secure field is on screen`, `Window title matches a privacy rule`, `Take control`, `Watch live`, `Computer steps`), Browser Split View / Chrome tabs / TLS certificate & USB/HID/serial prompts, Voice Dictation & microphone error states, `Banked resets vault` & Google One plan labels, queued message / Best-of-N / Automation backlog / attachment limits, and conversation action error toasts.
+- **7 Callback-Only `$`-Safe Dynamic Rules**: Added idempotent callback rules for `Trust folders in ...?`, `Requesting permission to grant administrator access for ...`, `Switch environment (...)`, `... runs an older version of Antigravity.`, `Update Antigravity on ... to continue here.`, `Pages load without iframe restrictions...`, and `Total media size exceeds NMB limit`.
+
+### 3. Verification & Test Gate
+- Added and registered `ticket-65-v2400-features.test.js`; **73/73 TDD test suites 100% ALL GREEN**, with all 205 `extracted/dist/**/*.js` files passing `node --check` and `bash -n install_mac.sh` passing.
+
+---
+
 ## v2.39.0 (2026-12-09) — Official v2.39.0 Support: Foreground Stage Sync, Tray Refactor & `icon.ico` Unpack Parity, Snooze / Guided Models / Plan Picker / Voice Feedback & Remote MCP Coverage
 
 ### 1. Official v2.39.0 Main-Process Sync & Dual-Unpack Parity Build

@@ -4,6 +4,22 @@
 
 ---
 
+## v2.40.0 (2026-12-14) — 精准适配官方 2.40.0 版本：同步 3 个新增主进程模块、共享无边框窗口按钮与断连页重构补丁、工作区信任/桌面控制隐私遮罩/浏览器分屏/语音听写全量补齐
+
+### 1. 官方 v2.40.0 主进程差异同步与原生瘦身包重编
+- **主进程模块全量对齐（+3 新增 / 68 更新）**：基于纯净官方 `Antigravity v2.40.0` 原版 `app.asar`（`isLocalizedAsar === false`）同步官方新增的 `dist/certTrust.js`（持久证书校验回调）、`dist/actuator/rendererProxy.js`、`dist/desktopHost/finalScreenshots.js`（对话级终态窗口截图隐私留存）及 68 个更新模块至 `extracted/dist/`。
+- **适配官方窗口按钮抽离与 Remote SSH 重构**：在 `localize.js` 新增第 30 组补丁覆盖新抽离的 `dist/customWindowControls.js`（共享无边框窗口 `Minimize`/`Maximize`/`Close` ➔ `最小化`/`最大化`/`关闭`）；升级 `dist/remote/disconnectedPage.js` 兼容 `BODY_BUTTON_LABELS` 重命名；为 `dist/remote/remoteManager.js` 已移除的旧版 `restartSheet` 补丁增加向后兼容守卫并补齐新版 `SERVER_TOO_OLD` 中文提示；全量 30 组主进程补丁点实现 **`0` 跳过 100% 命中**。
+- **版本门禁与原生瘦身包重编**：同步将 `localize.js`、`package.json`、`extracted/package.json`、`install_mac.sh`、`index.html` 与 `app.asar.ready` 升至 **`2.40.0`**；携带 `--unpack "icon.ico" --unpack-dir "**/chrome-devtools-mcp"` 规范重打包，`app.asar.unpacked` 共 378 项解包头与官方原版 100% 一致，`app.asar.ready` 精确为 **`9,050,937` 字节（`8.63 MiB`）**。
+
+### 2. v2.40.0 内嵌前端全量扫漏与动态规则增强（词典总计 5,776 键 0 重复，+7 组 `$`-安全动态规则）
+- **v2.40.0 Web UI 增量补齐（`+161` 条零重复词条）**：覆盖工作区信任与受限模式（`This project is in Restricted Mode`/`Stay restricted`/`Untrust`/`Untrusted folders`/`Workspace Trust is not available`）、桌面控制隐私遮罩与接管超时（`A password or secure field is on screen`/`Window title matches a privacy rule`/`Control went back to the agent...`/`Take control`/`Watch live`/`Computer steps`）、浏览器分屏/Chrome 集成/证书吊销与 USB/HID/串口设备连接提示、语音听写全量错误与麦克风权限提示、备用配额重置库（`Banked resets vault`）与 Google One 方案文案、排队消息/Best-of-N/自动化待办/GitHub 仓库授权/附件限制及对话高频操作报错。
+- **全回调函数 `$`-安全动态规则（`+7` 组）**：新增 `Trust folders in ...?`、`Requesting permission to grant administrator access for ...`、`Switch environment (...)`、`... runs an older version of Antigravity.`、`Update Antigravity on ... to continue here.`、`Pages load without iframe restrictions...`、`Total media size exceeds NMB limit` 共 7 组纯回调函数动态规则，杜绝 `$1`/`$&` 模板替换风险并保持二次翻译幂等。
+
+### 3. 全链路验证与测试门禁
+- 新增并注册 [`ticket-65-v2400-features.test.js`](tests/ticket-65-v2400-features.test.js)；全工程 **73/73 组 TDD 自动化测试套件 100% ALL GREEN**，全部 205 个 `extracted/dist/**/*.js` 通过 `node --check`、`bash -n install_mac.sh` 通过。
+
+---
+
 ## v2.39.0 (2026-12-09) — 精准适配官方 2.39.0 版本：同步前台分屏模块、重构托盘补丁与 icon.ico 官方解包对齐、稍后提醒/引导式模型选择/方案计费/备用配额重置/语音反馈全量补齐
 
 ### 1. 官方 v2.39.0 主进程差异同步与原生瘦身包重编

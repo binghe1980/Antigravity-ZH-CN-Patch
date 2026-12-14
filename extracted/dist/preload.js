@@ -314,6 +314,16 @@ const electronNativeAPI = {
     callWebviewWebMcpTool: (webContentsId, origin, params) => electron_1.ipcRenderer.invoke('webview:webmcp-call-tool', webContentsId, origin, params),
     cancelWebviewWebMcpToolCall: (webContentsId, callId) => electron_1.ipcRenderer.invoke('webview:webmcp-cancel-tool-call', webContentsId, callId),
     wcvBrowser: wcvBrowserAPI,
+    actuatorProxy: {
+        unary: (path, body, headers) => electron_1.ipcRenderer.invoke('actuator:unary', path, body, headers),
+        startStream: (streamId, path, body, headers) => {
+            electron_1.ipcRenderer.send('actuator:stream-start', streamId, path, body, headers);
+        },
+        cancelStream: (streamId) => {
+            electron_1.ipcRenderer.send('actuator:stream-cancel', streamId);
+        },
+        onStreamEvent: (callback) => subscribeIpcChannel('actuator:stream-event', callback),
+    },
 };
 // SSH windows (a switch in additionalArguments): the LS and its paths are
 // remote, so laptop file APIs are hidden and the toolkit uses remote ones.
@@ -446,6 +456,175 @@ function createRemoteSshRemoteAPI() {
                 // Refused, e.g. while this window isn't focused.
             }
         },
+    };
+}
+const OPEN_FINISHED_APP_REFUSALS = [
+    'unavailable',
+    'invalid_request',
+    'not_controlled',
+    'denied',
+    'screen_locked',
+    'not_running',
+    'no_user_activation',
+];
+const FINAL_IMAGE_DATA_URL_RE = /^data:image\/(png|jpeg|webp);base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const MAX_FINAL_IMAGE_DATA_URL_LEN = Math.ceil((2 * 1024 * 1024) / 3) * 4 + 32;
+const MAX_PRELOAD_FINAL_APPS = 8;
+function finalScreenshotOf(v) {
+    if (!v || typeof v !== 'object') {
+        return undefined;
+    }
+    const o = v;
+    const rootConversationId = o['rootConversationId'];
+    const actorId = o['actorId'];
+    const bundleId = o['bundleId'];
+    const appName = o['appName'];
+    const outcome = o['outcome'];
+    const imageDataUrl = o['imageDataUrl'];
+    const widthPx = o['widthPx'];
+    const heightPx = o['heightPx'];
+    const finishedAtMs = o['finishedAtMs'];
+    if (typeof rootConversationId !== 'string' ||
+        rootConversationId === '*' ||
+        rootConversationId.length === 0 ||
+        rootConversationId.length > 256 ||
+        typeof actorId !== 'string' ||
+        actorId.length === 0 ||
+        actorId.length > 128 ||
+        typeof bundleId !== 'string' ||
+        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/.test(bundleId) ||
+        typeof appName !== 'string' ||
+        appName.length === 0 ||
+        appName.length > 256 ||
+        (outcome !== 'completed' &&
+            outcome !== 'stopped' &&
+            outcome !== 'takeover') ||
+        typeof imageDataUrl !== 'string' ||
+        imageDataUrl.length === 0 ||
+        imageDataUrl.length > MAX_FINAL_IMAGE_DATA_URL_LEN ||
+        !FINAL_IMAGE_DATA_URL_RE.test(imageDataUrl) ||
+        typeof widthPx !== 'number' ||
+        !Number.isInteger(widthPx) ||
+        widthPx <= 0 ||
+        typeof heightPx !== 'number' ||
+        !Number.isInteger(heightPx) ||
+        heightPx <= 0 ||
+        typeof finishedAtMs !== 'number' ||
+        !Number.isFinite(finishedAtMs) ||
+        finishedAtMs < 0) {
+        return undefined;
+    }
+    const shot = {
+        rootConversationId,
+        actorId,
+        bundleId,
+        appName,
+        outcome,
+        imageDataUrl,
+        widthPx,
+        heightPx,
+        finishedAtMs,
+    };
+    if (typeof o['windowTitle'] === 'string' &&
+        o['windowTitle'].length > 0 &&
+        o['windowTitle'].length <= 256) {
+        shot.windowTitle = o['windowTitle'];
+    }
+    if (typeof o['windowId'] === 'number' &&
+        Number.isInteger(o['windowId']) &&
+        o['windowId'] > 0) {
+        shot.windowId = o['windowId'];
+    }
+    return shot;
+}
+function finalScreenshotsOf(v) {
+    if (!Array.isArray(v)) {
+        return [];
+    }
+    const out = [];
+    for (const item of v) {
+        if (out.length >= MAX_PRELOAD_FINAL_APPS) {
+            break;
+        }
+        const shot = finalScreenshotOf(item);
+        if (shot) {
+            out.push(shot);
+        }
+    }
+    return out;
+}
+function finalScreenshotsUpdateOf(v) {
+    if (!v || typeof v !== 'object') {
+        return undefined;
+    }
+    const o = v;
+    const rootConversationId = o['rootConversationId'];
+    if (typeof rootConversationId !== 'string' ||
+        rootConversationId.length === 0 ||
+        rootConversationId.length > 256) {
+        return undefined;
+    }
+    const isGlobal = rootConversationId === '*';
+    const update = {
+        rootConversationId,
+        screenshots: isGlobal
+            ? []
+            : finalScreenshotsOf(o['screenshots']).filter((s) => s.rootConversationId === rootConversationId),
+    };
+    const suppressedLower = new Set();
+    if (Array.isArray(o['suppressedBundleIds'])) {
+        const rawSuppressed = o['suppressedBundleIds'];
+        for (let i = 0; i < Math.min(rawSuppressed.length, 256); i++) {
+            const entry = rawSuppressed[i];
+            if (typeof entry === 'string') {
+                suppressedLower.add(entry.toLowerCase());
+            }
+        }
+        const ids = rawSuppressed
+            .slice(0, 256)
+            .filter((x) => typeof x === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/.test(x))
+            .slice(0, 32);
+        if (ids.length > 0) {
+            update.suppressedBundleIds = ids;
+        }
+    }
+    const rawRevision = o['policyRevision'];
+    const validRevision = typeof rawRevision === 'number' &&
+        Number.isSafeInteger(rawRevision) &&
+        rawRevision > 0
+        ? rawRevision
+        : undefined;
+    const hasInvalidRevision = rawRevision !== undefined && validRevision === undefined;
+    if (isGlobal && validRevision !== undefined) {
+        update.policyRevision = validRevision;
+    }
+    if (isGlobal &&
+        o['purgeAll'] !== true &&
+        !hasInvalidRevision &&
+        Array.isArray(o['allowedBundleIds'])) {
+        const ids = o['allowedBundleIds']
+            .slice(0, 32)
+            .filter((x) => typeof x === 'string' &&
+            /^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/.test(x) &&
+            !suppressedLower.has(x.toLowerCase()));
+        if (ids.length > 0) {
+            update.allowedBundleIds = ids;
+        }
+    }
+    if (o['purgeAll'] === true) {
+        update.purgeAll = true;
+    }
+    return update;
+}
+function openFinishedAppResultOf(v) {
+    const o = (v && typeof v === 'object' ? v : {});
+    if (o['ok'] === true) {
+        return { ok: true };
+    }
+    return {
+        ok: false,
+        reason: OPEN_FINISHED_APP_REFUSALS.find((x) => x === o['reason']) ??
+            'unavailable',
     };
 }
 const STOP_ALL_SOURCES = ['tray', 'shortcut', 'viewer', 'pane'];
@@ -661,6 +840,327 @@ function appPoliciesOf(v) {
         }),
     };
 }
+const PREVIEW_DECODE_PROBE_TIMEOUT_MS = 500;
+const PREVIEW_DECODE_PROBE_TIMEOUT = Symbol('previewDecodeProbeTimeout');
+const PREVIEW_DEFAULT_PROFILE_LEVEL_RE = {
+    '42e0': /(^|[\s;])(profile-level-id\s*=\s*42e0)1f\b/i,
+    '42c0': /(^|[\s;])(profile-level-id\s*=\s*42c0)1f\b/i,
+    '4200': /(^|[\s;])(profile-level-id\s*=\s*4200)1f\b/i,
+};
+const PREVIEW_MAX_TRACKED_OFFERS = 8;
+const cachedPreviewReceiveLevelHex = new Map();
+const previewOfferAsymmetry = new Map();
+function isPreviewBaselinePrefix(v) {
+    return v === '42e0' || v === '42c0' || v === '4200';
+}
+function isPreviewSupportedOfferLevelHex(levelHex) {
+    const lvl = parseInt(levelHex, 16);
+    return (lvl === 20 ||
+        lvl === 21 ||
+        lvl === 22 ||
+        lvl === 30 ||
+        lvl === 31 ||
+        lvl === 32 ||
+        lvl === 40 ||
+        lvl === 41 ||
+        lvl === 42 ||
+        lvl === 50 ||
+        lvl === 51 ||
+        lvl === 52 ||
+        lvl === 60 ||
+        lvl === 61 ||
+        lvl === 62);
+}
+function probeLocalPreviewH264LevelHex(prefix) {
+    const hit = cachedPreviewReceiveLevelHex.get(prefix);
+    if (hit) {
+        return hit;
+    }
+    let sawTimeout = false;
+    const probe = (async () => {
+        const vd = globalThis
+            .VideoDecoder;
+        if ((typeof vd !== 'function' && typeof vd !== 'object') ||
+            typeof vd?.isConfigSupported !== 'function') {
+            return null;
+        }
+        const checkSupport = vd.isConfigSupported.bind(vd);
+        const candidates = [
+            { hex: '33', codedWidth: 2560, codedHeight: 2560 },
+            { hex: '32', codedWidth: 2560, codedHeight: 1600 },
+            { hex: '28', codedWidth: 1920, codedHeight: 1080 },
+        ];
+        for (const c of candidates) {
+            let timer;
+            try {
+                // Attach a rejection handler before Promise.race so a late rejection
+                // after timeout never becomes an unhandled rejection.
+                const supportCheck = Promise.resolve()
+                    .then(() => checkSupport({
+                    codec: `avc1.${prefix}${c.hex}`,
+                    codedWidth: c.codedWidth,
+                    codedHeight: c.codedHeight,
+                }))
+                    .catch(() => null);
+                const res = await Promise.race([
+                    supportCheck,
+                    new Promise((resolve) => {
+                        timer = setTimeout(() => resolve(PREVIEW_DECODE_PROBE_TIMEOUT), PREVIEW_DECODE_PROBE_TIMEOUT_MS);
+                    }),
+                ]);
+                if (res === PREVIEW_DECODE_PROBE_TIMEOUT) {
+                    sawTimeout = true;
+                    continue;
+                }
+                if (res?.supported === true) {
+                    return c.hex;
+                }
+            }
+            finally {
+                if (timer !== undefined) {
+                    clearTimeout(timer);
+                }
+            }
+        }
+        return null;
+    })().then((hex) => {
+        // Do not permanently cache cold-start GPU timeouts.
+        if (sawTimeout && cachedPreviewReceiveLevelHex.get(prefix) === probe) {
+            cachedPreviewReceiveLevelHex.delete(prefix);
+        }
+        return hex;
+    });
+    cachedPreviewReceiveLevelHex.set(prefix, probe);
+    return probe;
+}
+function previewFmtpMap(params) {
+    const out = new Map();
+    for (const part of params.split(';')) {
+        const eq = part.indexOf('=');
+        if (eq > 0) {
+            out.set(part.slice(0, eq).trim().toLowerCase(), part.slice(eq + 1).trim());
+        }
+    }
+    return out;
+}
+/**
+ * Maps each active offered `m=video` section (`mid:<mid>` or `idx:<i>`) to its
+ * exact per-payload-type Baseline/Constrained Baseline H.264 codecs that
+ * advertise `H264/90000`, `packetization-mode=1`, `level-asymmetry-allowed=1`,
+ * and a supported Annex A level (`>= 2.0`).
+ */
+function previewOfferAsymmetryCodecs(offerSdp) {
+    const sections = new Map();
+    let idx = -1;
+    let inVideo = false;
+    let active = false;
+    let mid = '';
+    let mLinePts = new Set();
+    let rtpmap = new Map();
+    let fmtp = new Map();
+    const flush = () => {
+        if (!inVideo || !active) {
+            return;
+        }
+        const eligible = new Map();
+        for (const pt of mLinePts) {
+            const codec = rtpmap.get(pt);
+            const params = fmtp.get(pt);
+            if (!codec || !/^h264\/90000(?:\s|$)/i.test(codec) || !params) {
+                continue;
+            }
+            if (params.get('level-asymmetry-allowed') !== '1' ||
+                params.get('packetization-mode') !== '1') {
+                continue;
+            }
+            const plid = (params.get('profile-level-id') ?? '').toLowerCase();
+            if (plid.length !== 6) {
+                continue;
+            }
+            const prefix = plid.slice(0, 4);
+            const levelHex = plid.slice(4, 6);
+            if (isPreviewBaselinePrefix(prefix) &&
+                /^[0-9a-f]{2}$/.test(levelHex) &&
+                isPreviewSupportedOfferLevelHex(levelHex)) {
+                eligible.set(pt, prefix);
+            }
+        }
+        if (eligible.size > 0) {
+            sections.set(mid ? `mid:${mid}` : `idx:${idx}`, eligible);
+        }
+    };
+    for (const raw of offerSdp.split(/\r?\n/)) {
+        const line = raw.trim();
+        if (line.startsWith('m=')) {
+            flush();
+            inVideo = line.startsWith('m=video ');
+            if (inVideo) {
+                idx++;
+                const parts = line.split(/\s+/);
+                const port = Number(parts[1]);
+                active = Number.isInteger(port) && port > 0;
+                mid = '';
+                mLinePts = new Set(parts.slice(3));
+                rtpmap = new Map();
+                fmtp = new Map();
+            }
+            continue;
+        }
+        if (!inVideo || !active) {
+            continue;
+        }
+        if (line.startsWith('a=mid:')) {
+            mid = line.slice('a=mid:'.length).trim();
+        }
+        else if (line === 'a=inactive' || line === 'a=recvonly') {
+            active = false;
+        }
+        else if (line.startsWith('a=rtpmap:')) {
+            const m = /^a=rtpmap:(\d+)\s+(.+)$/.exec(line);
+            if (m) {
+                rtpmap.set(m[1], rtpmap.has(m[1]) ? null : m[2].trim());
+            }
+        }
+        else if (line.startsWith('a=fmtp:')) {
+            const m = /^a=fmtp:(\d+)\s+(.+)$/.exec(line);
+            if (m) {
+                fmtp.set(m[1], fmtp.has(m[1]) ? null : previewFmtpMap(m[2]));
+            }
+        }
+    }
+    flush();
+    return sections;
+}
+function parseActivePreviewAnswerSections(lines) {
+    const out = [];
+    let videoIdx = -1;
+    let secStart = -1;
+    const collect = (start, end, idx) => {
+        const headerParts = lines[start].trim().split(/\s+/);
+        const port = Number(headerParts[1]);
+        if (!Number.isInteger(port) || port <= 0) {
+            return;
+        }
+        let mid = '';
+        const rtpmap = new Map();
+        const fmtpLines = new Map();
+        for (let i = start + 1; i < end; i++) {
+            const t = lines[i].trim();
+            if (t === 'a=inactive' || t === 'a=sendonly') {
+                return;
+            }
+            if (t.startsWith('a=mid:')) {
+                mid = t.slice('a=mid:'.length).trim();
+            }
+            else if (t.startsWith('a=rtpmap:')) {
+                const m = /^a=rtpmap:(\d+)\s+(.+)$/.exec(t);
+                if (m) {
+                    rtpmap.set(m[1], rtpmap.has(m[1]) ? null : m[2].trim());
+                }
+            }
+            else if (t.startsWith('a=fmtp:')) {
+                const m = /^a=fmtp:(\d+)\s+(.+)$/.exec(t);
+                if (m) {
+                    fmtpLines.set(m[1], fmtpLines.has(m[1]) ? null : i);
+                }
+            }
+        }
+        out.push({
+            idx,
+            sec: {
+                start,
+                mLinePts: new Set(headerParts.slice(3)),
+                mid,
+                rtpmap,
+                fmtpLines,
+            },
+        });
+    };
+    for (let i = 0; i < lines.length; i++) {
+        const t = lines[i].trim();
+        if (t.startsWith('m=')) {
+            if (secStart >= 0) {
+                collect(secStart, i, videoIdx);
+                secStart = -1;
+            }
+            if (t.startsWith('m=video ')) {
+                videoIdx++;
+                secStart = i;
+            }
+        }
+    }
+    if (secStart >= 0) {
+        collect(secStart, lines.length, videoIdx);
+    }
+    return out;
+}
+function matchingPreviewAnswerFormatLines(lines, offerSections) {
+    const matches = [];
+    for (const { idx, sec } of parseActivePreviewAnswerSections(lines)) {
+        const offerPts = offerSections.get(sec.mid ? `mid:${sec.mid}` : `idx:${idx}`);
+        if (!offerPts || offerPts.size === 0) {
+            continue;
+        }
+        for (const [pt, lineIdx] of sec.fmtpLines) {
+            if (lineIdx === null || !sec.mLinePts.has(pt)) {
+                continue;
+            }
+            const offerPrefix = offerPts.get(pt);
+            const codec = sec.rtpmap.get(pt);
+            if (!offerPrefix || !codec || !/^h264\/90000(?:\s|$)/i.test(codec)) {
+                continue;
+            }
+            const m = /^a=fmtp:(\d+)\s+(.+)$/.exec(lines[lineIdx].trim());
+            if (!m || m[1] !== pt) {
+                continue;
+            }
+            const p = previewFmtpMap(m[2]);
+            const plid = (p.get('profile-level-id') ?? '').toLowerCase();
+            if (p.get('level-asymmetry-allowed') === '1' &&
+                p.get('packetization-mode') === '1' &&
+                plid === `${offerPrefix}1f`) {
+                matches.push({ lineIdx, prefix: offerPrefix });
+            }
+        }
+    }
+    return matches;
+}
+/**
+ * Collects the distinct Baseline profile/constraint prefixes eligible for
+ * exact per-PT level promotion in `answerSdp` against `offerSections`.
+ */
+function candidatePreviewAnswerPrefixes(answerSdp, offerSections) {
+    const out = new Set();
+    for (const m of matchingPreviewAnswerFormatLines(answerSdp.split(/\r?\n/), offerSections)) {
+        out.add(m.prefix);
+    }
+    return out;
+}
+/**
+ * Promotes Chromium's default `profile-level-id=42(e0|c0|00)1f` in active
+ * receiving `m=video` sections of `answerSdp` strictly per payload type:
+ * `a=fmtp:<pt>` is updated iff `<pt>` is listed in the section's `m=video`,
+ * maps uniquely to `a=rtpmap:<pt> H264/90000`, has a unique `a=fmtp:<pt>` with
+ * `level-asymmetry-allowed=1` and `packetization-mode=1`, matches the exact
+ * same `<pt>` and `profile_idc`/constraints prefix in the corresponding offer
+ * section, and `levelHexByPrefix` carries a verified ceiling for that prefix.
+ * RTX, non-H.264, `packetization-mode=0`, non-asymmetric, explicit non-`1f`,
+ * and other H.264 payload types stay untouched.
+ */
+function promoteLocalPreviewAnswerLevel(answerSdp, levelHexByPrefix, offerSections) {
+    if (levelHexByPrefix.size === 0 || offerSections.size === 0) {
+        return answerSdp;
+    }
+    const eol = answerSdp.includes('\r\n') ? '\r\n' : '\n';
+    const lines = answerSdp.split(/\r?\n/);
+    for (const { lineIdx, prefix } of matchingPreviewAnswerFormatLines(lines, offerSections)) {
+        const levelHex = levelHexByPrefix.get(prefix);
+        if (levelHex && /^(?:28|32|33)$/.test(levelHex)) {
+            lines[lineIdx] = lines[lineIdx].replace(PREVIEW_DEFAULT_PROFILE_LEVEL_RE[prefix], `$1$2${levelHex}`);
+        }
+    }
+    return lines.join(eol);
+}
 const computerPreviewAPI = {
     open: async () => {
         const r = await electron_1.ipcRenderer.invoke('computer-preview:open');
@@ -669,11 +1169,43 @@ const computerPreviewAPI = {
         if (r?.ok === false) {
             throw new Error(`${r.error?.code}: ${r.error?.message}`);
         }
+        if (typeof r?.sessionId === 'string' && typeof r?.sdp === 'string') {
+            if (previewOfferAsymmetry.size >= PREVIEW_MAX_TRACKED_OFFERS) {
+                const oldest = previewOfferAsymmetry.keys().next().value;
+                if (oldest !== undefined) {
+                    previewOfferAsymmetry.delete(oldest);
+                }
+            }
+            previewOfferAsymmetry.set(r.sessionId, previewOfferAsymmetryCodecs(r.sdp));
+        }
         return { sessionId: r.sessionId, type: r.type, sdp: r.sdp };
     },
-    answer: (sessionId, sdp) => electron_1.ipcRenderer.invoke('computer-preview:answer', sessionId, sdp),
+    answer: async (sessionId, sdp) => {
+        const offerSections = previewOfferAsymmetry.get(sessionId);
+        previewOfferAsymmetry.delete(sessionId);
+        let negotiatedSdp = sdp;
+        if (typeof sdp === 'string' && offerSections && offerSections.size > 0) {
+            const prefixes = candidatePreviewAnswerPrefixes(sdp, offerSections);
+            if (prefixes.size > 0) {
+                const levelHexByPrefix = new Map();
+                for (const prefix of prefixes) {
+                    const levelHex = await probeLocalPreviewH264LevelHex(prefix);
+                    if (levelHex) {
+                        levelHexByPrefix.set(prefix, levelHex);
+                    }
+                }
+                if (levelHexByPrefix.size > 0) {
+                    negotiatedSdp = promoteLocalPreviewAnswerLevel(sdp, levelHexByPrefix, offerSections);
+                }
+            }
+        }
+        await electron_1.ipcRenderer.invoke('computer-preview:answer', sessionId, negotiatedSdp);
+    },
     renew: (sessionId) => electron_1.ipcRenderer.invoke('computer-preview:renew', sessionId),
-    close: (sessionId) => electron_1.ipcRenderer.invoke('computer-preview:close', sessionId),
+    close: (sessionId) => {
+        previewOfferAsymmetry.delete(sessionId);
+        return electron_1.ipcRenderer.invoke('computer-preview:close', sessionId);
+    },
     getActive: () => electron_1.ipcRenderer.invoke('computer-preview:get-active'),
     onActive: (callback) => {
         const handler = (_event, active) => {
@@ -824,6 +1356,79 @@ const computerPreviewAPI = {
     },
     stopAgent: async (actorId) => {
         await electron_1.ipcRenderer.invoke('computer-preview:stop-agent', actorId);
+    },
+    getFinalScreenshots: async (rootConversationId) => {
+        if (typeof rootConversationId !== 'string' ||
+            rootConversationId === '*' ||
+            rootConversationId.length === 0 ||
+            rootConversationId.length > 256) {
+            return [];
+        }
+        try {
+            return finalScreenshotsOf(await electron_1.ipcRenderer.invoke('computer-preview:get-final-screenshots', rootConversationId)).filter((s) => s.rootConversationId === rootConversationId);
+        }
+        catch (_e) {
+            return [];
+        }
+    },
+    onFinalScreenshots: (callback) => {
+        const handler = (_event, raw) => {
+            const update = finalScreenshotsUpdateOf(raw);
+            if (update) {
+                callback(update);
+            }
+        };
+        electron_1.ipcRenderer.on('computer-preview:final-screenshots', handler);
+        return () => {
+            electron_1.ipcRenderer.removeListener('computer-preview:final-screenshots', handler);
+        };
+    },
+    dismissFinalScreenshots: async (rootConversationId, bundleId) => {
+        if (typeof rootConversationId !== 'string' ||
+            rootConversationId === '*' ||
+            rootConversationId.length === 0 ||
+            rootConversationId.length > 256) {
+            return;
+        }
+        try {
+            await electron_1.ipcRenderer.invoke('computer-preview:dismiss-final-screenshots', rootConversationId, bundleId);
+        }
+        catch (_e) {
+            // Computer use is off or preview IPC unregistered.
+        }
+    },
+    clearConversationFinalScreenshots: async (rootConversationId) => {
+        if (typeof rootConversationId !== 'string' ||
+            rootConversationId === '*' ||
+            rootConversationId.length === 0 ||
+            rootConversationId.length > 256) {
+            return;
+        }
+        try {
+            await electron_1.ipcRenderer.invoke('computer-preview:clear-conversation-final-screenshots', rootConversationId);
+        }
+        catch (_e) {
+            // Computer use is off or preview IPC unregistered.
+        }
+    },
+    openFinishedApp: async (rootConversationId, bundleId) => {
+        if (!userActivated()) {
+            return { ok: false, reason: 'no_user_activation' };
+        }
+        if (typeof rootConversationId !== 'string' ||
+            rootConversationId === '*' ||
+            rootConversationId.length === 0 ||
+            rootConversationId.length > 256 ||
+            typeof bundleId !== 'string' ||
+            !/^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/.test(bundleId)) {
+            return { ok: false, reason: 'invalid_request' };
+        }
+        try {
+            return openFinishedAppResultOf(await electron_1.ipcRenderer.invoke('computer-preview:open-finished-app', rootConversationId, bundleId));
+        }
+        catch (_e) {
+            return { ok: false, reason: 'unavailable' };
+        }
     },
 };
 electron_1.contextBridge.exposeInMainWorld('nativeNotifications', notificationAPI);
@@ -6864,7 +7469,168 @@ if (!isRemoteWindow) {
     "Dynatrace API token": "Dynatrace API 令牌",
     "Meshy API Key": "Meshy API 密钥",
     "API key for Meshy 3D generation": "Meshy 3D 生成的 API 密钥",
-    "Turn on strict / LaTeX faithfulness mode, which throws an error if the input uses features that are not supported by LaTeX.": "开启严格 / LaTeX 忠实度模式：当输入包含 LaTeX 不支持的特性时抛出错误。"
+    "Turn on strict / LaTeX faithfulness mode, which throws an error if the input uses features that are not supported by LaTeX.": "开启严格 / LaTeX 忠实度模式：当输入包含 LaTeX 不支持的特性时抛出错误。",
+    "This project is in Restricted Mode": "此项目正处于受限模式",
+    "This project is in Restricted Mode because it contains an untrusted folder. Customizations from this project (MCP servers, hooks, agents, plugins, environment variables) are blocked until all of its folders are trusted.": "此项目包含不受信任的文件夹，因此处于受限模式。在所有文件夹均获得信任之前，来自此项目的自定义项（MCP 服务器、Hooks、智能体、插件、环境变量）将被拦截。",
+    "Trusting a folder also allows customizations in its parent folders, up to the root of its repository.": "信任文件夹还将允许其父文件夹（直至所属代码仓库根目录）中的自定义项生效。",
+    "Trusting applies from your next message.": "信任设置将从您的下一条消息起生效。",
+    "Trust folders in this project?": "信任此项目中的文件夹？",
+    "Stay restricted": "保持受限",
+    "Untrust": "取消信任",
+    "Untrusted folders": "不受信任的文件夹",
+    "Workspace Trust is not available": "工作区信任功能当前不可用",
+    "Couldn't trust this project. Try again.": "无法信任此项目，请重试。",
+    "Accept an invitation to add the project to your sidebar.": "接受邀请以将该项添加至您的侧边栏。",
+    "Close project invitations popover": "关闭项目邀请弹层",
+    "A password or secure field is on screen": "屏幕上检测到密码或安全输入框",
+    "Window title matches a privacy rule": "窗口标题命中隐私保护规则",
+    "This app is excluded from computer view": "此应用已被排除在桌面视图之外",
+    "This page is excluded from computer view": "此页面已被排除在桌面视图之外",
+    "Control went back to the agent: no input for two minutes.": "控制权已交还给智能体：连续两分钟无操作输入。",
+    "Control went back to the agent: the time limit was reached.": "控制权已交还给智能体：已达到接管时长上限。",
+    "Always isn't available for this app. Allow it for this task or conversation instead.": "此应用不支持“始终允许”，请改为在本次任务或对话中允许。",
+    "Could not verify app identity": "无法验证应用身份",
+    "Waiting for app identity verification": "正在等待验证应用身份",
+    "Take control": "接管控制",
+    "Watch live": "实时查看",
+    "Use computer": "使用电脑",
+    "Computer steps": "桌面控制步骤",
+    "Computer windows": "桌面窗口",
+    "Confirm action": "确认操作",
+    "Action allowed.": "操作已允许。",
+    "Action denied.": "操作已拒绝。",
+    "This action can't be allowed.": "此操作无法被允许。",
+    "Take a moment to read the request, then choose again.": "请稍作阅读请求内容后再重新选择。",
+    "Take a moment to review, then try again.": "请仔细确认后再重试。",
+    "Choose again.": "请重新选择。",
+    "Saving your choice": "正在保存您的选择",
+    "This request is no longer available.": "此请求已失效。",
+    "Browser is working": "浏览器运行中",
+    "No active browser session": "当前没有活跃的浏览器会话",
+    "The browser has not started yet": "浏览器尚未启动",
+    "The browser view is not available for this conversation": "此对话暂不可用浏览器视图",
+    "The page shows here once the agent opens one.": "智能体打开页面后将显示在此处。",
+    "Streamed browser viewport": "串流浏览器视口",
+    "Stream error": "串流错误",
+    "No sites have cookies in this Chrome profile.": "此 Chrome 配置文件中没有任何网站保存了 Cookie。",
+    "Sites in Chrome": "Chrome 中的网站",
+    "Shared control": "共享控制",
+    "Your Chrome tabs": "您的 Chrome 标签页",
+    "Open and control tabs from your own Chrome with your sign-ins, security key, and Split View.": "在您自己的 Chrome 中打开并控制标签页，保留登录状态、安全密钥与分屏视图。",
+    "Open any web app or dev server in an isolated browser tab shared with the agent.": "在与智能体共享的隔离浏览器标签页中打开任意 Web 应用或本地开发服务器。",
+    "Enter a URL above to open a tab here, attach an open tab from this window, or place it side-by-side with Split View.": "在上方输入 URL 以在此打开标签页、附加当前窗口中已打开的标签页，或通过分屏视图并排显示。",
+    "The certificate has been revoked.": "该证书已被吊销。",
+    "The certificate has expired or is not yet valid.": "该证书已过期或尚未生效。",
+    "The certificate is not issued by a trusted authority.": "该证书并非由受信任的机构颁发。",
+    "The certificate is not valid for this site.": "该证书对此网站无效。",
+    "This site uses an unsupported TLS protocol or cipher suite.": "此网站使用了不受支持的 TLS 协议或加密套件。",
+    "The tab was closed.": "标签页已关闭。",
+    "This page wants to connect to a HID device": "此页面请求连接到 HID 设备",
+    "This page wants to connect to a serial port": "此页面请求连接到串行端口",
+    "This page wants to connect to a USB device": "此页面请求连接到 USB 设备",
+    "An embedded page on this page wants to connect to a HID device": "此页面中的嵌入页面请求连接到 HID 设备",
+    "An embedded page on this page wants to connect to a serial port": "此页面中的嵌入页面请求连接到串行端口",
+    "An embedded page on this page wants to connect to a USB device": "此页面中的嵌入页面请求连接到 USB 设备",
+    "Additional voice call feedback": "语音通话补充反馈",
+    "Daily voice dictation limit reached. Try again later.": "已达到每日语音听写上限，请稍后再试。",
+    "Could not access your microphone. Make sure no other app is using it and try again.": "无法访问您的麦克风。请确认没有其他应用正在占用麦克风后重试。",
+    "No microphone was found. Connect or enable an audio input device and try again.": "未检测到麦克风。请连接或启用音频输入设备后重试。",
+    "Permission was denied. Allow microphone access in your browser or system settings and try again.": "权限被拒绝。请在浏览器或系统设置中允许访问麦克风后重试。",
+    "Microphone access for this SSH host was denied. Quit and reopen the app to be asked again.": "已拒绝此 SSH 主机的麦克风访问权限。退出并重新打开应用后可重新请求授权。",
+    "Voice dictation failed. Please try again.": "语音听写失败，请重试。",
+    "Voice dictation is temporarily busy or another session is active. Close other dictation sessions or try again in a moment.": "语音听写暂时繁忙或已有其他会话正在进行。请关闭其他听写会话或稍后重试。",
+    "Voice dictation is unavailable right now. Check your permissions or try again later.": "语音听写当前不可用，请检查权限或稍后再试。",
+    "Voice dictation lost connection. Check your network and try again.": "语音听写连接已断开，请检查网络后重试。",
+    "Voice dictation timed out. Please try again.": "语音听写超时，请重试。",
+    "Your sign-in session expired. Sign in again to use voice dictation.": "您的登录会话已过期，请重新登录以使用语音听写。",
+    "Banked resets vault": "备用配额重置库",
+    "Higher usage limits": "更高使用额度",
+    "Higher usage limits, billed through Google One": "更高使用额度，通过 Google One 计费",
+    "Limited usage at no cost": "免费有限额度",
+    "Limited usage, billed through Google One": "有限额度，通过 Google One 计费",
+    "We couldn't load your available plans. Please try again.": "无法加载您的可用方案，请重试。",
+    "Gemini API key status is unavailable.": "当前无法获取 Gemini API 密钥状态。",
+    "Failed to save API key. Please try again.": "保存 API 密钥失败，请重试。",
+    "Failed to delete API key. Please try again.": "删除 API 密钥失败，请重试。",
+    "Failed to reset API key. Please try again.": "重置 API 密钥失败，请重试。",
+    "Unable to verify organization policy": "无法验证组织策略",
+    "Having trouble? Let us know": "遇到问题？欢迎告诉我们",
+    "Failed to reorder queued messages": "重新排序排队消息失败",
+    "Send after the current tool call.": "在当前工具调用结束后发送。",
+    "About thinking effort": "关于思考力度",
+    "Choose model": "选择模型",
+    "Cannot start best-of-N mode while the agent is running": "智能体正在运行时无法启动 Best-of-N 多路优选模式",
+    "Cannot start best-of-N mode: background tasks are still running.": "无法启动 Best-of-N 多路优选模式：仍有后台任务正在运行。",
+    "Cannot start best-of-N mode: some subagents are still running.": "无法启动 Best-of-N 多路优选模式：仍有部分子智能体正在运行。",
+    "Automation backlog": "自动化待办队列",
+    "An automation with this name already exists on this computer. Run it remotely, or go back and rename it.": "本机已存在同名自动化任务。请改为远程运行，或返回重新命名。",
+    "Installed plugins sync across your desktop and remote sessions.": "已安装的插件将在您的桌面端与远程会话间自动同步。",
+    "Account this MCP server uses:": "此 MCP 服务器使用的账号：",
+    "Could not determine MCP config file path. Please check your home directory settings.": "无法确定 MCP 配置文件路径，请检查您的主目录设置。",
+    "Could not read MCP config file": "无法读取 MCP 配置文件",
+    "Could not load plugin panels": "无法加载插件面板",
+    "Failed to load more plugins. Please try again.": "加载更多插件失败，请重试。",
+    "Failed to validate the saved GitHub token.": "验证已保存的 GitHub 令牌失败。",
+    "Connect GitHub with the GitHub plugin": "通过 GitHub 插件连接 GitHub",
+    "Repository not accessible: grant the GitHub app access to this repository": "无法访问此仓库：请授予 GitHub 应用对该仓库的访问权限",
+    "Resolve / Return to Inbox": "标为已解决 / 移回收件箱",
+    "Unread mention": "未读提及",
+    "Group Chat": "群组对话",
+    "Shared team agent": "共享团队智能体",
+    "Base branch for new worktree": "新建 Worktree 的基准分支",
+    "Attachments are currently disabled": "当前已禁用附件上传",
+    "Maximum number of attachments reached": "已达到附件数量上限",
+    "Image exceeds the 20 MB maximum size": "图片大小超过 20 MB 上限",
+    "Videos must be at least 1 second long": "视频时长至少需要 1 秒",
+    "Image and media attachments are not supported with /btw in remote conversations": "远程对话中的 /btw 暂不支持图片和媒体附件",
+    "Folder has more than 1000 files": "文件夹包含超过 1000 个文件",
+    "Network error. Check your connection and try again.": "网络错误，请检查网络连接后重试。",
+    "The environment is not running": "环境未运行",
+    "Too many environments created recently": "近期创建的环境数量过多",
+    "This conversation isn't available here right now.": "此对话当前无法在此处访问。",
+    "You can open its conversations when it reconnects.": "重新连接后即可打开其对话。",
+    "You can close this tab and return to your IDE.": "您可以关闭此标签页并返回 IDE。",
+    "Never exposed inside your environment. The proxy injects this secret only on requests to allowed hosts.": "绝不会暴露在您的环境内部。代理仅在向已允许的主机发送请求时注入此密钥。",
+    "Downloading Update": "正在下载更新",
+    "Installing Update": "正在安装更新",
+    "Relaunch": "重新启动",
+    "Table of contents": "目录",
+    "Scratchpad": "草稿本",
+    "Go to slide": "跳转到幻灯片",
+    "Go to turn": "跳转到回合",
+    "Back to reference": "返回参考内容",
+    "Describe your auth or billing issue...": "请描述您遇到的认证或计费问题...",
+    "Describe your Remote Control issue...": "请描述您遇到的远程控制问题...",
+    "For any feedback that does not fit into the above categories.": "适用于不属于以上分类的其他任意反馈。",
+    "Couldn't archive conversation": "无法归档对话",
+    "Couldn't delete conversation": "无法删除对话",
+    "Couldn't mark as unread conversation": "无法将对话标为未读",
+    "Couldn't move conversation": "无法移动对话",
+    "Couldn't pin conversation": "无法置顶对话",
+    "Couldn't rename conversation": "无法重命名对话",
+    "Couldn't respond to conversation": "无法回复对话",
+    "Couldn't restore conversation": "无法恢复对话",
+    "Couldn't revert conversation": "无法回退对话",
+    "Couldn't set permissions for conversation": "无法设置对话权限",
+    "Couldn't stop conversation": "无法停止对话",
+    "Couldn't unpin conversation": "无法取消置顶对话",
+    "Failed to archive conversation": "归档对话失败",
+    "Failed to mark as unread conversation": "将对话标为未读失败",
+    "Failed to move conversation": "移动对话失败",
+    "Failed to pin conversation": "置顶对话失败",
+    "Failed to restore conversation": "恢复对话失败",
+    "Failed to set permissions for conversation": "设置对话权限失败",
+    "Failed to unpin conversation": "取消置顶对话失败",
+    "Failed to load comments": "加载评论失败",
+    "Failed to load resources": "加载资源失败",
+    "Failed to get annotations": "获取批注失败",
+    "Failed to get all annotations": "获取全部批注失败",
+    "Failed to determine plugin ID": "无法识别插件 ID",
+    "Failed to save cloud permission settings:": "保存云端权限设置失败：",
+    "Failed to write MCP config:": "写入 MCP 配置失败：",
+    "Filter skills and rules:": "筛选技能和规则：",
+    "Workforce Identity Federation URL": "员工身份联合 (Workforce Identity Federation) URL",
+    "Render failed": "渲染失败"
 };
 
   const coreWords = {
@@ -10532,6 +11298,52 @@ if (!isRemoteWindow) {
 
     if (/^Delete all\s+(.+?)\s+data$/.test(trimmed)) {
       const fixed = trimmed.replace(/^Delete all\s+(.+?)\s+data$/, (_m, label) => '删除全部 ' + label + ' 数据');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    // ===== Antigravity v2.40.0 动态规则：工作区信任 / 管理员权限请求 / 环境切换 / 远程旧版升级 / 共享浏览器引导 / 媒体上限（全回调函数 $-安全） =====
+    if (/^Trust folders in (.+)\?$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Trust folders in (.+)\?$/, (_m, name) => '信任 ' + name + ' 中的文件夹？');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Requesting permission to grant administrator access for (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Requesting permission to grant administrator access for (.+)$/, (_m, target) => '正在请求授予管理员权限：' + target);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Switch environment \((.+)\)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Switch environment \((.+)\)$/, (_m, env) => '切换环境 (' + env + ')');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^(.+?) runs an older version of Antigravity\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^(.+?) runs an older version of Antigravity\.$/, (_m, host) => host + ' 运行的是较旧版本的 Antigravity。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Update Antigravity on (.+?) to continue here\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Update Antigravity on (.+?) to continue here\.$/, (_m, host) => '请先更新 ' + host + ' 上的 Antigravity 以在此继续。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Pages load without iframe restrictions\. Take control at any time to pause the agent, or open a (.+?) tab when a site needs your personal sign-in or security key\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(
+        /^Pages load without iframe restrictions\. Take control at any time to pause the agent, or open a (.+?) tab when a site needs your personal sign-in or security key\.$/,
+        (_m, browser) => '页面加载不受 iframe 限制。您可以随时接管控制以暂停智能体，或在网站需要个人登录或安全密钥时打开 ' + browser + ' 标签页。'
+      );
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Total media size exceeds (\d+)MB limit$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Total media size exceeds (\d+)MB limit$/, (_m, mb) => '媒体总大小超过 ' + mb + 'MB 上限');
       cacheSet(trimmed, fixed);
       return replaceTrimmed(text, trimmed, fixed);
     }

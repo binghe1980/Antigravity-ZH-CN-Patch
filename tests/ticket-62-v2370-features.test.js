@@ -148,9 +148,13 @@ console.log(`[通过] 4. ${dynamicCases.length} 组 v2.37.0 $-安全动态回调
 assert.ok(fs.existsSync(path.join(ROOT, 'extracted', 'dist', 'mcpAppViews.js')), 'extracted/dist/mcpAppViews.js 应存在');
 assert.ok(fs.existsSync(path.join(ROOT, 'extracted', 'dist', 'mcpAppViewPreload.js')), 'extracted/dist/mcpAppViewPreload.js 应存在');
 const loadingOverlayContent = fs.readFileSync(path.join(ROOT, 'extracted', 'dist', 'loadingOverlay.js'), 'utf8');
-assert.ok(loadingOverlayContent.includes("minimize: '最小化'"), 'extracted/dist/loadingOverlay.js 应已汉化最小化按钮提示');
-assert.ok(loadingOverlayContent.includes("maximize: '最大化'"), 'extracted/dist/loadingOverlay.js 应已汉化最大化按钮提示');
-assert.ok(loadingOverlayContent.includes("close: '关闭'"), 'extracted/dist/loadingOverlay.js 应已汉化关闭按钮提示');
+const customControlsPath = path.join(ROOT, 'extracted', 'dist', 'customWindowControls.js');
+const windowControlsSource = fs.existsSync(customControlsPath)
+  ? loadingOverlayContent + '\n' + fs.readFileSync(customControlsPath, 'utf8')
+  : loadingOverlayContent;
+assert.ok(windowControlsSource.includes("minimize: '最小化'"), '窗口控制按钮模块应已汉化最小化按钮提示');
+assert.ok(windowControlsSource.includes("maximize: '最大化'"), '窗口控制按钮模块应已汉化最大化按钮提示');
+assert.ok(windowControlsSource.includes("close: '关闭'"), '窗口控制按钮模块应已汉化关闭按钮提示');
 const preloadContent = fs.readFileSync(path.join(ROOT, 'extracted', 'dist', 'preload.js'), 'utf8');
 const wizardPreloadContent = fs.readFileSync(path.join(ROOT, 'extracted', 'dist', 'ideInstall', 'wizardPreload.js'), 'utf8');
 assert.ok(preloadContent.includes('Set up remote automation in chat'), 'extracted/dist/preload.js 应已同步 v2.37.0 词典');

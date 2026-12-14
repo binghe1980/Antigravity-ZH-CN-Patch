@@ -3552,6 +3552,52 @@
       cacheSet(trimmed, fixed);
       return replaceTrimmed(text, trimmed, fixed);
     }
+
+    // ===== Antigravity v2.40.0 动态规则：工作区信任 / 管理员权限请求 / 环境切换 / 远程旧版升级 / 共享浏览器引导 / 媒体上限（全回调函数 $-安全） =====
+    if (/^Trust folders in (.+)\?$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Trust folders in (.+)\?$/, (_m, name) => '信任 ' + name + ' 中的文件夹？');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Requesting permission to grant administrator access for (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Requesting permission to grant administrator access for (.+)$/, (_m, target) => '正在请求授予管理员权限：' + target);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Switch environment \((.+)\)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Switch environment \((.+)\)$/, (_m, env) => '切换环境 (' + env + ')');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^(.+?) runs an older version of Antigravity\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^(.+?) runs an older version of Antigravity\.$/, (_m, host) => host + ' 运行的是较旧版本的 Antigravity。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Update Antigravity on (.+?) to continue here\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Update Antigravity on (.+?) to continue here\.$/, (_m, host) => '请先更新 ' + host + ' 上的 Antigravity 以在此继续。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Pages load without iframe restrictions\. Take control at any time to pause the agent, or open a (.+?) tab when a site needs your personal sign-in or security key\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(
+        /^Pages load without iframe restrictions\. Take control at any time to pause the agent, or open a (.+?) tab when a site needs your personal sign-in or security key\.$/,
+        (_m, browser) => '页面加载不受 iframe 限制。您可以随时接管控制以暂停智能体，或在网站需要个人登录或安全密钥时打开 ' + browser + ' 标签页。'
+      );
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Total media size exceeds (\d+)MB limit$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Total media size exceeds (\d+)MB limit$/, (_m, mb) => '媒体总大小超过 ' + mb + 'MB 上限');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
     // 5. 大小写不敏感词典查找与末尾标点剥离重拼（O(1)，命中写入 stringCache）
     const caseInsensitiveHit = lowerDictionary.get(trimmed.toLowerCase());
     if (caseInsensitiveHit !== undefined) {

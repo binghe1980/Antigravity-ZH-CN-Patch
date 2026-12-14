@@ -187,12 +187,14 @@ check(
 );
 
 const remoteMgrJs = fs.readFileSync(path.join(distDir, 'remote', 'remoteManager.js'), 'utf-8');
+const hasLegacyRestartSheet = remoteMgrJs.includes('function restartSheet(');
 check(
-  'remoteManager.js 汉化共享主目录冲突接管 (takeOverSheet)、服务端重启 (restartSheet) 与远程麦克风授权',
+  'remoteManager.js 汉化共享主目录冲突接管 (takeOverSheet)、服务端版本提示与远程麦克风授权',
   remoteMgrJs.includes("title: '共享主目录冲突'") &&
     remoteMgrJs.includes("buttons: ['接管', '取消']") &&
-    remoteMgrJs.includes("title: '重启 SSH 服务端'") &&
-    remoteMgrJs.includes("buttons: ['立即重启', '稍后']") &&
+    (hasLegacyRestartSheet
+      ? remoteMgrJs.includes("title: '重启 SSH 服务端'") && remoteMgrJs.includes("buttons: ['立即重启', '稍后']")
+      : remoteMgrJs.includes('仍在运行较旧版本的 Antigravity 服务端')) &&
     remoteMgrJs.includes("title: '麦克风访问权限'"),
   true
 );
