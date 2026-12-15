@@ -7630,7 +7630,32 @@ if (!isRemoteWindow) {
     "Failed to write MCP config:": "写入 MCP 配置失败：",
     "Filter skills and rules:": "筛选技能和规则：",
     "Workforce Identity Federation URL": "员工身份联合 (Workforce Identity Federation) URL",
-    "Render failed": "渲染失败"
+    "Render failed": "渲染失败",
+    "Capture screen": "截取屏幕",
+    "Move pointer": "移动指针",
+    "Double-click": "双击",
+    "Double-clicking": "正在双击",
+    "Right-click": "右键点击",
+    "Scroll up": "向上滚动",
+    "Scroll down": "向下滚动",
+    "Scroll left": "向左滚动",
+    "Scroll right": "向右滚动",
+    "Scrolling": "正在滚动",
+    "Hovering": "正在悬停",
+    "Going back": "正在返回",
+    "Going forward": "正在前进",
+    "Reloading page": "正在重新加载页面",
+    "Switching tabs": "正在切换标签页",
+    "Selecting option": "正在选择选项",
+    "Select option": "选择选项",
+    "Type text": "输入文本",
+    "Pressing Space": "正在按下空格键",
+    "Stopping...": "正在停止...",
+    "Interrupted": "已中断",
+    "Agent Access": "智能体访问权限",
+    "Click the button in this window to choose.": "请点击此窗口中的按钮进行选择。",
+    "Reveal in Finder": "在访达中显示",
+    "A chunk is a section of the page. Long pages are chunked so that only the sections that are relevant to your query are read.": "片段是网页中的一个区块。较长的页面会被切分为多个片段，从而只读取与您查询相关的部分。"
 };
 
   const coreWords = {
@@ -11344,6 +11369,37 @@ if (!isRemoteWindow) {
 
     if (/^Total media size exceeds (\d+)MB limit$/.test(trimmed)) {
       const fixed = trimmed.replace(/^Total media size exceeds (\d+)MB limit$/, (_m, mb) => '媒体总大小超过 ' + mb + 'MB 上限');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    // ===== Antigravity v2.40.1 动态规则：更多操作 / 快捷键录制 / 麦克风权限 / 授权码 / 图片拉取状态（全回调函数 $-安全） =====
+    if (/^More actions for (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^More actions for (.+)$/, (_m, target) => target + ' 的更多操作');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Recording shortcut for (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Recording shortcut for (.+)$/, (_m, target) => '正在录制快捷键：' + target);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Microphone access for (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Microphone access for (.+)$/, (_m, host) => host + ' 的麦克风访问权限');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Authorization code for (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Authorization code for (.+)$/, (_m, provider) => provider + ' 的授权码');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Image fetch failed \(status ([^)]+)\)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Image fetch failed \(status ([^)]+)\)$/, (_m, code) => '图片获取失败（状态码 ' + code + '）');
       cacheSet(trimmed, fixed);
       return replaceTrimmed(text, trimmed, fixed);
     }

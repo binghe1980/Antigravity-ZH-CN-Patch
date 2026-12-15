@@ -4,6 +4,21 @@
 
 ---
 
+## v2.40.1 (2026-12-15) — 精准适配官方 2.40.1 热更新版：一键更新器免限流自动回退、桌面控制/浏览器操作步骤标签与动态规则增量补齐
+
+### 1. 官方 v2.40.1 主进程核验与原生瘦身包重编
+- **纯净官方原版逐文件核验**：基于纯净官方 `Antigravity v2.40.1` 原版 `app.asar`（`isLocalizedAsar === false`）解包比对全量 205 个主进程 `dist/**` 模块，确认所有 30 组主进程补丁点 **`0` 跳过 100% 命中**。
+- **版本门禁与原生双解包规格对齐**：同步将 `localize.js`、`package.json`、`extracted/package.json`、`install_mac.sh`、`index.html` 与 `app.asar.ready` 升至 **`2.40.1`**；携带 `--unpack "icon.ico" --unpack-dir "**/chrome-devtools-mcp"` 规范重打包，`app.asar.unpacked` 共 378 项解包头与官方原版 100% 一致，`app.asar.ready` 精确为 **`9,056,437` 字节（`8.64 MiB`）**。
+
+### 2. 一键更新助手免限流自动回退与前端增量补齐（词典总计 5,801 键 0 重复，+5 组 `$`-安全动态规则）
+- **彻底解决共享代理 IP 触发 GitHub API 403 限流**：`src/cloud-updater.js` 在遇到 `api.github.com` 返回 `HTTP 403`/`429` 时自动无感回退至免限流的 `github.com/<repo>/releases/latest` 重定向与 `SHA256SUMS.txt` 直连通道，同时完整保留 HTTPS 域名白名单 + `SHA256SUMS.txt` + 包内真实版本号 + 汉化指纹四重安全门禁。
+- **v2.40.1 Web UI 增量补齐（`+25` 条零重复词条，`+5` 组 `$`-安全动态规则）**：补齐桌面控制与内置浏览器细粒度操作步骤标签（`Capture screen`/`Move pointer`/`Double-click`/`Right-click`/`Scroll up/down/left/right`/`Hovering`/`Going back/forward`/`Reloading page`/`Switching tabs`/`Pressing Space`/`Stopping...`/`Interrupted`）、`Agent Access`、`Reveal in Finder` 等，以及 `More actions for ...`、`Recording shortcut for ...`、`Microphone access for ...`、`Authorization code for ...`、`Image fetch failed (status ...)` 5 组纯回调函数动态规则。
+
+### 3. 全链路验证与测试门禁
+- 新增并注册 [`ticket-66-v2401-features.test.js`](tests/ticket-66-v2401-features.test.js)；全工程 **74/74 组 TDD 自动化测试套件 100% ALL GREEN**，全部 205 个 `extracted/dist/**/*.js` 通过 `node --check`、`bash -n install_mac.sh` 通过。
+
+---
+
 ## v2.40.0 (2026-12-14) — 精准适配官方 2.40.0 版本：同步 3 个新增主进程模块、共享无边框窗口按钮与断连页重构补丁、工作区信任/桌面控制隐私遮罩/浏览器分屏/语音听写全量补齐
 
 ### 1. 官方 v2.40.0 主进程差异同步与原生瘦身包重编

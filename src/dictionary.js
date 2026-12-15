@@ -5885,7 +5885,34 @@ const dictionary = {
     "Failed to write MCP config:": "写入 MCP 配置失败：",
     "Filter skills and rules:": "筛选技能和规则：",
     "Workforce Identity Federation URL": "员工身份联合 (Workforce Identity Federation) URL",
-    "Render failed": "渲染失败"
+    "Render failed": "渲染失败",
+
+    // ===== Antigravity v2.40.1 增量补齐（桌面控制与浏览器操作步骤标签、智能体访问与高频界面文案） =====
+    "Capture screen": "截取屏幕",
+    "Move pointer": "移动指针",
+    "Double-click": "双击",
+    "Double-clicking": "正在双击",
+    "Right-click": "右键点击",
+    "Scroll up": "向上滚动",
+    "Scroll down": "向下滚动",
+    "Scroll left": "向左滚动",
+    "Scroll right": "向右滚动",
+    "Scrolling": "正在滚动",
+    "Hovering": "正在悬停",
+    "Going back": "正在返回",
+    "Going forward": "正在前进",
+    "Reloading page": "正在重新加载页面",
+    "Switching tabs": "正在切换标签页",
+    "Selecting option": "正在选择选项",
+    "Select option": "选择选项",
+    "Type text": "输入文本",
+    "Pressing Space": "正在按下空格键",
+    "Stopping...": "正在停止...",
+    "Interrupted": "已中断",
+    "Agent Access": "智能体访问权限",
+    "Click the button in this window to choose.": "请点击此窗口中的按钮进行选择。",
+    "Reveal in Finder": "在访达中显示",
+    "A chunk is a section of the page. Long pages are chunked so that only the sections that are relevant to your query are read.": "片段是网页中的一个区块。较长的页面会被切分为多个片段，从而只读取与您查询相关的部分。"
 };
 
 const coreWords = {

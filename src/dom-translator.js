@@ -3598,6 +3598,37 @@
       cacheSet(trimmed, fixed);
       return replaceTrimmed(text, trimmed, fixed);
     }
+
+    // ===== Antigravity v2.40.1 动态规则：更多操作 / 快捷键录制 / 麦克风权限 / 授权码 / 图片拉取状态（全回调函数 $-安全） =====
+    if (/^More actions for (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^More actions for (.+)$/, (_m, target) => target + ' 的更多操作');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Recording shortcut for (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Recording shortcut for (.+)$/, (_m, target) => '正在录制快捷键：' + target);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Microphone access for (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Microphone access for (.+)$/, (_m, host) => host + ' 的麦克风访问权限');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Authorization code for (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Authorization code for (.+)$/, (_m, provider) => provider + ' 的授权码');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Image fetch failed \(status ([^)]+)\)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Image fetch failed \(status ([^)]+)\)$/, (_m, code) => '图片获取失败（状态码 ' + code + '）');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
     // 5. 大小写不敏感词典查找与末尾标点剥离重拼（O(1)，命中写入 stringCache）
     const caseInsensitiveHit = lowerDictionary.get(trimmed.toLowerCase());
     if (caseInsensitiveHit !== undefined) {

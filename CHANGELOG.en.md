@@ -4,6 +4,21 @@ This document tracks all version releases, core architecture adaptations, and fe
 
 ---
 
+## v2.40.1 (2026-12-15) — Official v2.40.1 Hotfix Support: Zero-Rate-Limit One-Click Fallback & Computer/Browser Action Step Polish
+
+### 1. Official v2.40.1 Main-Process Audit & Dual-Unpack Parity Build
+- **Clean Upstream Audit**: Verified all 205 main-process `dist/**` modules against the clean official `Antigravity v2.40.1` archive (`isLocalizedAsar === false`), confirming all 30 main-process patch sections hit with **`0` skips**.
+- **Version Gate Alignment & Official Unpack Spec Parity**: Bumped `localize.js`, `package.json`, `extracted/package.json`, `install_mac.sh`, `index.html`, and `app.asar.ready` to **`2.40.1`**, packing with `--unpack "icon.ico" --unpack-dir "**/chrome-devtools-mcp"` for exact 378-entry `app.asar.unpacked` header parity at **`9,056,437` bytes (`8.64 MiB`)**.
+
+### 2. Zero-Rate-Limit Cloud Updater Fallback & Web UI Polish (`5,801` Zero-Duplicate Keys, +5 Dynamic Rules)
+- **Eliminated Shared-IP GitHub API HTTP 403 Errors**: Added automatic fallback in `src/cloud-updater.js` to rate-limit-free `github.com/<repo>/releases/latest` redirect and direct `SHA256SUMS.txt` endpoints whenever `api.github.com` returns `HTTP 403`/`429`, preserving all four integrity and domain-whitelist gates.
+- **v2.40.1 Web UI Additions (+25 Zero-Duplicate Entries, +5 `$`-Safe Dynamic Rules)**: Added granular Computer Use & browser action step labels (`Capture screen`, `Move pointer`, `Double-click`, `Right-click`, `Scroll up/down/left/right`, `Hovering`, `Going back/forward`, `Reloading page`, `Switching tabs`, `Pressing Space`, `Stopping...`, `Interrupted`), `Agent Access`, `Reveal in Finder`, plus 5 callback-only `$`-safe dynamic rules (`More actions for ...`, `Recording shortcut for ...`, `Microphone access for ...`, `Authorization code for ...`, `Image fetch failed (status ...)`).
+
+### 3. Verification & Test Gate
+- Added and registered `ticket-66-v2401-features.test.js`; **74/74 TDD test suites 100% ALL GREEN**, with all 205 `extracted/dist/**/*.js` files passing `node --check` and `bash -n install_mac.sh` passing.
+
+---
+
 ## v2.40.0 (2026-12-14) — Official v2.40.0 Support: +3 Main-Process Modules, Shared Window Controls & SSH Refactor Patches, Workspace Trust / Computer Use Privacy / Browser Split View & Voice Dictation Coverage
 
 ### 1. Official v2.40.0 Main-Process Sync & Dual-Unpack Parity Build
