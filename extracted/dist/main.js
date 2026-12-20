@@ -48,7 +48,6 @@ const readline = __importStar(require("readline"));
 const authBootstrap_1 = require("./authBootstrap");
 const utils_1 = require("./utils");
 const languageServer_1 = require("./languageServer");
-const certTrust_1 = require("./certTrust");
 const updater_1 = require("./updater");
 const hostBridgeServer_1 = require("./hostBridgeServer");
 const mendelFlagSync_1 = require("./mendelFlagSync");
@@ -71,7 +70,6 @@ const guestPromptController_1 = require("./guestPromptController");
 const webviewBrowser_1 = require("./webviewBrowser");
 const mcpAppViews_1 = require("./mcpAppViews");
 const windowState_1 = require("./windowState");
-const browserEngine_1 = require("./browserEngine/browserEngine");
 const remoteWindowSecurity_1 = require("./remote/remoteWindowSecurity");
 const hostStores_1 = require("./remote/hostStores");
 const remoteManager_1 = require("./remote/remoteManager");
@@ -81,6 +79,7 @@ const sshWindowRestore_1 = require("./remote/sshWindowRestore");
 const mainClient_1 = require("./actuator/mainClient");
 const computer_1 = require("./computer");
 const gate_1 = require("./computer/gate");
+const permissionsIpc_1 = require("./computer/permissionsIpc");
 const previewIpc_1 = require("./computer/previewIpc");
 const captureWindow_1 = require("./browserStream/captureWindow");
 const browserViewerHandler_1 = require("./browserStream/browserViewerHandler");
@@ -107,6 +106,7 @@ let computerUseRegistered = false;
 let computerUseUnregistering;
 let computerUseResyncQueued = false;
 let traySettingSub;
+let computerTrayActiveSub;
 let trayCreated = false;
 let traySyncSeq = 0;
 let remoteManager;
@@ -369,18 +369,6 @@ electron_1.app.on('open-url', (event, url) => {
 });
 electron_1.app.on('child-process-gone', (_event, details) => {
     console.warn(`[ChildProcess] ${details.type} process gone (service=${details.serviceName || 'unknown'}, reason=${details.reason}, exitCode=${details.exitCode})`);
-    if (isQuitting || details.serviceName !== certTrust_1.NETWORK_SERVICE_NAME) {
-        return;
-    }
-    void (0, certTrust_1.reapplyAllCertificateVerifyProcs)(() => !isQuitting)
-        .then((reapplied) => {
-        if (reapplied > 0) {
-            console.log(`[ChildProcess] Re-applied certificate trust for ${reapplied} session(s) after Network Service restart`);
-        }
-    })
-        .catch((err) => {
-        console.error('[ChildProcess] Failed to re-apply certificate trust after Network Service restart:', err);
-    });
 });
 electron_1.app.on('session-created', (targetSession) => {
     if ((0, scriptJail_1.isScriptJailSession)(targetSession) ||
@@ -628,22 +616,17 @@ electron_1.app
                 void (0, browserViewerHandler_1.resetBrowserViewerSessions)();
                 (0, captureWindow_1.disposeCaptureWindow)();
                 mendelFlagSync?.onPortChanged(0);
+                (0, computer_1.resetComputerBrowserDeniedState)();
             },
-            onPortChanged: (newPort, newHttpsPort) => {
+            onPortChanged: (newPort) => {
                 lsExited = false;
                 void (0, browserViewerHandler_1.resetBrowserViewerSessions)();
                 (0, captureWindow_1.disposeCaptureWindow)();
                 mendelFlagSync?.onPortChanged(newPort);
+                (0, computer_1.resetComputerBrowserDeniedState)();
                 const newBaseUrl = `${constants_1.WINDOW_ORIGIN}:${newPort}`;
                 console.log(`[Auto-Restart] Port changed! Reloading all windows with URL: ${newBaseUrl}/`);
-                // Main-process ActuatorService streams still dial TLS HTTP/2 until
-                // migrated to h2c in a separate change.
-                if (newHttpsPort !== undefined) {
-                    (0, mainClient_1.mainActuatorClientPortChanged)(newHttpsPort);
-                }
-                else {
-                    console.error('[Main] Language server restart did not report an HTTPS port; main ActuatorClient not updated');
-                }
+                (0, mainClient_1.mainActuatorClientPortChanged)(newPort);
                 if (!HEADLESS) {
                     // Hub windows only: aux windows and SSH windows keep their own pages.
                     const windows = (0, utils_1.getLocalHubWindows)();
@@ -719,20 +702,17 @@ electron_1.app
                 return;
             }
             computerUseRegistered = true;
-            if (process.platform !== 'win32') {
-                // The Agents pane's live preview signaling (P3-1), local Hub UI
-                // only, and the macOS permission (TCC) onboarding card. Neither
-                // exists on Windows, and the card reads macOS-only Electron APIs.
-                (0, previewIpc_1.registerComputerPreviewIpc)();
-            }
+            // The Agents pane's live preview signaling (P3-1) and permissions IPC
+            // (platform-scoped via computerPermissionsIpcDeps), local Hub UI only.
+            (0, previewIpc_1.registerComputerPreviewIpc)();
+            (0, permissionsIpc_1.registerComputerPermissionsIpc)((0, computer_1.computerPermissionsIpcDeps)());
             (0, previewIpc_1.registerComputerStopIpc)(true);
             (0, computer_1.registerComputerUse)(); // `computer` actuator
         }
         else if (!enabled && computerUseRegistered) {
             computerUseRegistered = false;
-            if (process.platform !== 'win32') {
-                (0, previewIpc_1.unregisterComputerPreviewIpc)();
-            }
+            (0, permissionsIpc_1.unregisterComputerPermissionsIpc)();
+            (0, previewIpc_1.unregisterComputerPreviewIpc)();
             (0, previewIpc_1.registerComputerStopIpc)(false);
             const unregisterPromise = (0, computer_1.unregisterComputerUse)()
                 .catch((err) => {
@@ -772,31 +752,13 @@ electron_1.app
             constants_1.CUSTOM_FLAG_OVERRIDES_STORAGE_KEY in changes) {
             syncBrowserViewerRegistration(true);
         }
-        if (constants_1.CUA_BG_PASSTHROUGH_FLAG in changes ||
-            constants_1.CUA_BG_PERMISSIVE_FLAG in changes ||
-            constants_1.CUA_FG_STAGE_MODE_FLAG in changes ||
-            constants_1.CUA_FG_SCREEN_INDICATOR_FLAG in changes ||
-            constants_1.CUSTOM_FLAG_OVERRIDES_STORAGE_KEY in changes) {
-            (0, computer_1.refreshComputerAppLocks)();
-        }
-        if (constants_1.CUA_BG_INPUT_FLAG in changes ||
-            constants_1.CUA_AX_DIFF_FLAG in changes ||
-            constants_1.CUA_TRAY_FLAG in changes ||
-            constants_1.CUSTOM_FLAG_OVERRIDES_STORAGE_KEY in changes) {
-            (0, computer_1.refreshComputerSubFlags)();
-        }
     });
     const url = `${constants_1.WINDOW_ORIGIN}:${handle.port}/`;
     // Main-process ActuatorClient (actuator types hosted by the main process
     // register on it); it dials the LS's ActuatorService from here on.
     syncComputerUseRegistration();
     syncBrowserViewerRegistration(false);
-    if (handle.httpsPort !== undefined) {
-        (0, mainClient_1.startMainActuatorClient)(handle.httpsPort, csrf);
-    }
-    else {
-        console.error('[Main] Language server did not report an HTTPS port; skipping main ActuatorClient startup');
-    }
+    (0, mainClient_1.startMainActuatorClient)(handle.port, csrf);
     console.log('\n' + '='.repeat(60));
     console.log(`  Local:       ${url}`);
     console.log(`  LS Logs:     ${(0, paths_1.getLsLogPath)()}`);
@@ -896,15 +858,28 @@ electron_1.app
             }
         };
         traySettingSub?.dispose?.();
+        computerTrayActiveSub?.();
+        let runInBackgroundEnabled = false;
+        let computerTrayActive = (0, computer_1.isComputerTrayActive)();
+        const refreshTray = () => {
+            syncTray((0, tray_1.shouldShowTray)(runInBackgroundEnabled, computerTrayActive));
+        };
         let traySettingChangedDuringInit = false;
         traySettingSub = settingsService.onSettingChanged(settingsService_1.SettingKey.RUN_IN_BACKGROUND, (enabled) => {
             traySettingChangedDuringInit = true;
-            syncTray(enabled);
+            runInBackgroundEnabled = enabled;
+            refreshTray();
+        });
+        computerTrayActiveSub = (0, computer_1.onComputerTrayActiveChanged)((active) => {
+            computerTrayActive = active;
+            refreshTray();
         });
         const initialRunInBackground = await settingsService.getSetting(settingsService_1.SettingKey.RUN_IN_BACKGROUND);
         if (!traySettingChangedDuringInit) {
-            syncTray(initialRunInBackground);
+            runInBackgroundEnabled = initialRunInBackground;
         }
+        computerTrayActive = (0, computer_1.isComputerTrayActive)();
+        refreshTray();
     }
     openStartupSshWindows();
     // Start checking for app updates.
@@ -959,6 +934,8 @@ electron_1.app.on('before-quit', async (event) => {
         isQuitting = true;
         traySettingSub?.dispose?.();
         traySettingSub = undefined;
+        computerTrayActiveSub?.();
+        computerTrayActiveSub = undefined;
         if (trayCreated) {
             trayCreated = false;
             ++traySyncSeq;
@@ -1020,9 +997,6 @@ electron_1.app.on('before-quit', async (event) => {
                 console.error('Failed to close session connections:', err);
             }),
             (0, languageServer_1.killLanguageServer)(),
-            (0, browserEngine_1.closeAllBrowserSessions)().catch((err) => {
-                console.error('Failed to close browser sessions:', err);
-            }),
             sshClosed,
         ]);
         // The host bridge server comes down last, in reverse order of startup: the
@@ -1061,6 +1035,8 @@ electron_1.app.on('before-quit', async (event) => {
 electron_1.app.on('will-quit', () => {
     traySettingSub?.dispose?.();
     traySettingSub = undefined;
+    computerTrayActiveSub?.();
+    computerTrayActiveSub = undefined;
     mendelFocusSub?.();
     mendelFocusSub = undefined;
     browserViewerStorageSub?.dispose();

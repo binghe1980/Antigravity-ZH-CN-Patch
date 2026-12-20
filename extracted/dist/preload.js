@@ -640,6 +640,90 @@ function stopAllEventOf(v) {
     }
     return { stoppedAgents: n, source: src };
 }
+const PRELOAD_BROWSER_DENIED_CHANNEL = 'computer-preview:browser-denied';
+const PRELOAD_BROWSER_DENIED_KEYS = new Set([
+    'rootConversationId',
+    'cascadeId',
+    'browserName',
+    'bundleId',
+]);
+const PRELOAD_BROWSER_DENIED_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const PRELOAD_BROWSER_DENIED_BUNDLE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,253}\*?$/;
+const PRELOAD_BROWSER_DENIED_MAX_NAME = 64;
+const PRELOAD_BROWSER_DENIED_MAX_BUNDLE = 256;
+const PRELOAD_BROWSER_DENIED_CONTROL_RE = 
+// eslint-disable-next-line no-control-regex
+/[\u0000-\u001F\u007F-\u009F\u2028\u2029\p{Cf}]/gu;
+function stripPreloadLoneSurrogates(input) {
+    let out = '';
+    for (let i = 0; i < input.length; i++) {
+        const code = input.charCodeAt(i);
+        if (code >= 0xd800 && code <= 0xdbff) {
+            const next = i + 1 < input.length ? input.charCodeAt(i + 1) : 0;
+            if (next >= 0xdc00 && next <= 0xdfff) {
+                out += input[i] + input[i + 1];
+                i += 1;
+            }
+            continue;
+        }
+        if (code >= 0xdc00 && code <= 0xdfff) {
+            continue;
+        }
+        out += input[i];
+    }
+    return out;
+}
+function browserDeniedEventOf(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return undefined;
+    }
+    const proto = Object.getPrototypeOf(raw);
+    if (proto !== Object.prototype && proto !== null) {
+        return undefined;
+    }
+    const record = raw;
+    const keys = Object.keys(record);
+    if (keys.length !== PRELOAD_BROWSER_DENIED_KEYS.size) {
+        return undefined;
+    }
+    for (const key of keys) {
+        if (!PRELOAD_BROWSER_DENIED_KEYS.has(key)) {
+            return undefined;
+        }
+    }
+    const rootConversationId = record['rootConversationId'];
+    const cascadeId = record['cascadeId'];
+    const rawBrowserName = record['browserName'];
+    const bundleId = record['bundleId'];
+    if (typeof rootConversationId !== 'string' ||
+        typeof cascadeId !== 'string' ||
+        typeof rawBrowserName !== 'string' ||
+        typeof bundleId !== 'string') {
+        return undefined;
+    }
+    if (!PRELOAD_BROWSER_DENIED_ID_RE.test(rootConversationId) ||
+        !PRELOAD_BROWSER_DENIED_ID_RE.test(cascadeId)) {
+        return undefined;
+    }
+    if (rawBrowserName.length === 0 ||
+        rawBrowserName.length > PRELOAD_BROWSER_DENIED_MAX_NAME) {
+        return undefined;
+    }
+    const browserName = stripPreloadLoneSurrogates(rawBrowserName)
+        .replace(PRELOAD_BROWSER_DENIED_CONTROL_RE, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (browserName.length === 0 ||
+        browserName.length > PRELOAD_BROWSER_DENIED_MAX_NAME) {
+        return undefined;
+    }
+    if (bundleId.length === 0 ||
+        bundleId.length > PRELOAD_BROWSER_DENIED_MAX_BUNDLE ||
+        !PRELOAD_BROWSER_DENIED_BUNDLE_RE.test(bundleId)) {
+        return undefined;
+    }
+    return { rootConversationId, cascadeId, browserName, bundleId };
+}
 function actorIdsOf(v) {
     return Array.isArray(v)
         ? v.filter((x) => typeof x === 'string').slice(0, 32)
@@ -770,6 +854,95 @@ const CONSENT_REFUSALS = [
     'cannot_always',
     'denied',
 ];
+// Kept inline (no relative runtime imports) because preload runs sandboxed;
+// mirrors src/computer/appIconFormat.ts and AUIT's MAX_APP_ICON_DATA_URL_LENGTH.
+const MAX_APP_ICON_DATA_URL_LENGTH = 131072;
+const PNG_ICON_DATA_URL_PREFIX = 'data:image/png;base64,';
+const NON_BASE64_CHAR_RE = /[^A-Za-z0-9+/]/;
+const APP_ICON_BUNDLE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/;
+const APP_ICON_STRICT_BUNDLE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9][A-Za-z0-9_-]*)+$/;
+const APP_ICON_WINDOWS_EXE_RE = /^[A-Za-z0-9][A-Za-z0-9._+ -]{0,250}\.[Ee][Xx][Ee]$/;
+const MAX_APP_ICON_NAME_LENGTH = 120;
+const APP_ICON_STRIP_DISPLAY_CHARS_RE = /\p{Cc}|\p{Cf}|\p{Cs}|\p{Zl}|\p{Zp}/gu;
+const APP_ICON_DOT_LOOKALIKES_RE = /[\u00b7\u0387\u2022\u2027\u2219\u22c5\u30fb\uff65]/g;
+const hasOwn = Object.prototype.hasOwnProperty;
+function isValidAppIconBundleId(v) {
+    if (typeof v !== 'string' || v.length === 0 || v.length > 255) {
+        return false;
+    }
+    if (APP_ICON_BUNDLE_ID_RE.test(v) && APP_ICON_STRICT_BUNDLE_ID_RE.test(v)) {
+        return true;
+    }
+    return (APP_ICON_WINDOWS_EXE_RE.test(v) &&
+        v.charCodeAt(v.length - 5) !== 0x20 /* ' ' */ &&
+        !v.includes('  ') &&
+        !v.includes('..'));
+}
+/** Bounded (<= 128 KiB), strictly padded RFC-4648 PNG data URL, else null. */
+function appIconDataUrlOf(v) {
+    if (typeof v !== 'string' ||
+        v.length > MAX_APP_ICON_DATA_URL_LENGTH ||
+        !v.startsWith(PNG_ICON_DATA_URL_PREFIX)) {
+        return null;
+    }
+    const payload = v.slice(PNG_ICON_DATA_URL_PREFIX.length);
+    const len = payload.length;
+    if (len === 0 || (len & 3) !== 0) {
+        return null;
+    }
+    let bodyEnd = len;
+    if (payload.charCodeAt(len - 1) === 0x3d /* '=' */) {
+        bodyEnd =
+            payload.charCodeAt(len - 2) === 0x3d /* '=' */ ? len - 2 : len - 1;
+    }
+    return NON_BASE64_CHAR_RE.test(payload.slice(0, bodyEnd)) ? null : v;
+}
+function appIconNameOf(v, fallback) {
+    if (typeof v !== 'string') {
+        return fallback;
+    }
+    let cleaned = v
+        .normalize('NFKC')
+        .replace(APP_ICON_STRIP_DISPLAY_CHARS_RE, '')
+        .replace(APP_ICON_DOT_LOOKALIKES_RE, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (cleaned.length > MAX_APP_ICON_NAME_LENGTH) {
+        cleaned = cleaned.slice(0, MAX_APP_ICON_NAME_LENGTH);
+        const last = cleaned.charCodeAt(cleaned.length - 1);
+        if (last >= 0xd800 && last <= 0xdbff) {
+            cleaned = cleaned.slice(0, -1);
+        }
+        cleaned = cleaned.trimEnd();
+    }
+    return cleaned || fallback;
+}
+/** Main's cached app icon payload, only its own known fields and matching id. */
+function appIconOf(v, requestedBundleId) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) {
+        return null;
+    }
+    const proto = Object.getPrototypeOf(v);
+    if (proto !== Object.prototype && proto !== null) {
+        return null;
+    }
+    const o = v;
+    const bundleId = hasOwn.call(o, 'bundleId') ? o['bundleId'] : undefined;
+    if (!isValidAppIconBundleId(bundleId) ||
+        bundleId.toLowerCase() !== requestedBundleId.toLowerCase()) {
+        return null;
+    }
+    const iconDataUrl = appIconDataUrlOf(hasOwn.call(o, 'iconDataUrl') ? o['iconDataUrl'] : undefined);
+    if (!iconDataUrl) {
+        return null;
+    }
+    const rawName = hasOwn.call(o, 'name') ? o['name'] : undefined;
+    return {
+        bundleId,
+        name: appIconNameOf(rawName, bundleId),
+        iconDataUrl,
+    };
+}
 /** P0-1A H2: main's consent card view, only its known fields. */
 function appConsentOf(v) {
     if (!v || typeof v !== 'object') {
@@ -784,14 +957,11 @@ function appConsentOf(v) {
         !tier) {
         return null;
     }
-    const icon = o['iconDataUrl'];
     return {
         token: o['token'],
         bundleId: o['bundleId'].slice(0, 255),
         name: typeof o['name'] === 'string' ? o['name'].slice(0, 256) : '',
-        iconDataUrl: typeof icon === 'string' && icon.startsWith('data:image/png;base64,')
-            ? icon
-            : null,
+        iconDataUrl: appIconDataUrlOf(o['iconDataUrl']),
         tier,
         canAlways: o['canAlways'] === true && tier === 'normal',
         identityVerified: o['identityVerified'] === true,
@@ -827,10 +997,7 @@ function appPoliciesOf(v) {
                 {
                     bundleId: x['bundleId'].slice(0, 255),
                     name: typeof x['name'] === 'string' ? x['name'].slice(0, 256) : '',
-                    iconDataUrl: typeof x['iconDataUrl'] === 'string' &&
-                        x['iconDataUrl'].startsWith('data:image/png;base64,')
-                        ? x['iconDataUrl']
-                        : null,
+                    iconDataUrl: appIconDataUrlOf(x['iconDataUrl']),
                     policy,
                     tier: tiers.find((t) => t === x['tier']) ?? 'normal',
                     identityVerified: x['identityVerified'] === true,
@@ -1161,7 +1328,249 @@ function promoteLocalPreviewAnswerLevel(answerSdp, levelHexByPrefix, offerSectio
     }
     return lines.join(eol);
 }
+const PRELOAD_FG_STAGE_STATES = new Set(['IDLE', 'FG_TILED', 'BG_HELD', 'FG_UNTILED']);
+const PRELOAD_FG_STAGE_EXIT_REASONS = new Set([
+    'user_exit',
+    'bg_app_switch',
+    'user_resize',
+    'teardown',
+]);
+const PRELOAD_FG_STAGE_SPLIT_REASONS = new Set([
+    'enter',
+    'active',
+    'hold',
+    'untiled',
+    'user_exit',
+    'bg_app_switch',
+    'user_resize',
+    'teardown',
+]);
+const PRELOAD_FG_STAGE_MAX_OWNER_ROOT = 512;
+function fgStageActiveMetaOf(raw, allowExitReason) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return undefined;
+    }
+    const rec = raw;
+    const out = {};
+    if (typeof rec['ownerRootConversationId'] === 'string') {
+        const trimmed = rec['ownerRootConversationId'].trim();
+        if (trimmed.length > 0 &&
+            trimmed.length <= PRELOAD_FG_STAGE_MAX_OWNER_ROOT) {
+            out.ownerRootConversationId = trimmed;
+        }
+    }
+    const rawState = rec['stageState'];
+    if (typeof rawState === 'string' && PRELOAD_FG_STAGE_STATES.has(rawState)) {
+        out.stageState = rawState;
+    }
+    const rawSession = rec['stagedSessionId'];
+    if (typeof rawSession === 'number' &&
+        Number.isSafeInteger(rawSession) &&
+        rawSession > 0) {
+        out.stagedSessionId = rawSession;
+    }
+    if (typeof rec['splitHeld'] === 'boolean') {
+        out.splitHeld = rec['splitHeld'];
+    }
+    const rawExit = rec['exitReason'];
+    if (allowExitReason &&
+        out.splitHeld !== true &&
+        (out.stageState === 'IDLE' ||
+            out.stageState === 'FG_UNTILED' ||
+            (rawState === undefined && out.stageState === undefined)) &&
+        typeof rawExit === 'string' &&
+        PRELOAD_FG_STAGE_EXIT_REASONS.has(rawExit)) {
+        out.exitReason = rawExit;
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+}
+function fgStageWindowStateOf(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return { active: false, splitHeld: false, stageState: 'IDLE' };
+    }
+    const rec = raw;
+    const rawState = rec['stageState'];
+    const stageState = typeof rawState === 'string' && PRELOAD_FG_STAGE_STATES.has(rawState)
+        ? rawState
+        : rec['active'] === true
+            ? 'FG_TILED'
+            : 'IDLE';
+    const active = stageState === 'FG_TILED';
+    const splitHeld = stageState === 'IDLE'
+        ? false
+        : typeof rec['splitHeld'] === 'boolean'
+            ? rec['splitHeld']
+            : stageState === 'FG_TILED' || stageState === 'BG_HELD';
+    const meta = fgStageActiveMetaOf(raw, !active && !splitHeld);
+    return {
+        ...(meta ?? {}),
+        active,
+        splitHeld,
+        stageState,
+    };
+}
+const fgStageActiveSubscribers = new Set();
+let fgStageActiveIpcAttached = false;
+const dispatchFgStageActive = (_event, raw, rawMeta) => {
+    if (typeof raw !== 'boolean') {
+        return;
+    }
+    const meta = fgStageActiveMetaOf(rawMeta, !raw);
+    for (const sub of [...fgStageActiveSubscribers]) {
+        try {
+            if (meta !== undefined) {
+                sub.callback(raw, meta);
+            }
+            else {
+                sub.callback(raw);
+            }
+        }
+        catch (_e) {
+            // Isolate individual subscriber failures.
+        }
+    }
+};
+const fgStageSplitHeldSubscribers = new Set();
+let fgStageSplitHeldIpcAttached = false;
+const dispatchFgStageSplitHeld = (_event, raw, rawReason, rawMeta) => {
+    if (typeof raw !== 'boolean') {
+        return;
+    }
+    const reason = typeof rawReason === 'string' &&
+        PRELOAD_FG_STAGE_SPLIT_REASONS.has(rawReason)
+        ? rawReason
+        : undefined;
+    const meta = fgStageActiveMetaOf(rawMeta, !raw);
+    for (const sub of [...fgStageSplitHeldSubscribers]) {
+        try {
+            if (meta !== undefined) {
+                sub.callback(raw, reason, meta);
+            }
+            else if (reason !== undefined) {
+                sub.callback(raw, reason);
+            }
+            else {
+                sub.callback(raw);
+            }
+        }
+        catch (_e) {
+            // Isolate individual subscriber failures.
+        }
+    }
+};
+const PREVIEW_PORT_TOKEN_RE = /^[A-Za-z0-9_-]{16,128}$/;
+const PREVIEW_PORT_TOKEN_TTL_MS = 5000;
+const PREVIEW_MAX_PENDING_PORT_TOKENS = 16;
+const useLocalPreviewPort = !isRemoteWindow && process.platform === 'win32';
+const pendingPreviewPortTokens = new Map();
+function closePreloadPorts(ports) {
+    if (!Array.isArray(ports)) {
+        return;
+    }
+    for (const p of ports) {
+        try {
+            p?.close?.();
+        }
+        catch {
+            // ignore close failures on rejected/unexpected ports
+        }
+    }
+}
+function consumePendingPreviewPortToken(token) {
+    if (!pendingPreviewPortTokens.has(token)) {
+        return false;
+    }
+    const timer = pendingPreviewPortTokens.get(token);
+    pendingPreviewPortTokens.delete(token);
+    if (timer !== undefined) {
+        clearTimeout(timer);
+    }
+    return true;
+}
+if (useLocalPreviewPort) {
+    electron_1.ipcRenderer.on('computer-preview:port', (event, payload) => {
+        const token = payload?.token;
+        const sessionId = payload?.sessionId;
+        const ports = event.ports;
+        if (!Array.isArray(ports) ||
+            ports.length !== 1 ||
+            !ports[0] ||
+            typeof token !== 'string' ||
+            typeof sessionId !== 'string' ||
+            sessionId.length === 0 ||
+            !consumePendingPreviewPortToken(token)) {
+            closePreloadPorts(ports);
+            return;
+        }
+        const origin = window.location?.origin;
+        if (typeof origin !== 'string' ||
+            origin.length === 0 ||
+            origin === 'null') {
+            closePreloadPorts(ports);
+            return;
+        }
+        try {
+            window.postMessage({ type: 'agy-computer-preview-port', token, sessionId }, origin, [ports[0]]);
+        }
+        catch {
+            closePreloadPorts(ports);
+        }
+    });
+}
+async function openComputerPreviewPort(request) {
+    if (!request || typeof request !== 'object') {
+        throw new Error('OPEN_FAILED: bad port request');
+    }
+    const token = request.token;
+    if (typeof token !== 'string' || !PREVIEW_PORT_TOKEN_RE.test(token)) {
+        throw new Error('OPEN_FAILED: bad port token');
+    }
+    if (pendingPreviewPortTokens.has(token)) {
+        throw new Error('OPEN_FAILED: duplicate port token');
+    }
+    if (pendingPreviewPortTokens.size >= PREVIEW_MAX_PENDING_PORT_TOKENS) {
+        throw new Error('OPEN_FAILED: too many pending preview ports');
+    }
+    const maxH264Level = typeof request.maxH264Level === 'number' &&
+        Number.isInteger(request.maxH264Level)
+        ? request.maxH264Level
+        : undefined;
+    pendingPreviewPortTokens.set(token, undefined);
+    let r;
+    try {
+        r = await electron_1.ipcRenderer.invoke('computer-preview:open-port', maxH264Level !== undefined ? { token, maxH264Level } : { token });
+    }
+    catch (err) {
+        consumePendingPreviewPortToken(token);
+        throw err;
+    }
+    const rec = (r && typeof r === 'object' ? r : {});
+    if (rec['ok'] === false) {
+        consumePendingPreviewPortToken(token);
+        const errObj = (rec['error'] && typeof rec['error'] === 'object' ? rec['error'] : {});
+        throw new Error(`${String(errObj['code'])}: ${String(errObj['message'])}`);
+    }
+    if (typeof rec['sessionId'] !== 'string' ||
+        rec['sessionId'].length === 0 ||
+        rec['type'] !== 'port' ||
+        !Array.isArray(rec['mids'])) {
+        consumePendingPreviewPortToken(token);
+        throw new Error('OPEN_FAILED: invalid preview port response');
+    }
+    if (pendingPreviewPortTokens.has(token)) {
+        const timer = setTimeout(() => {
+            pendingPreviewPortTokens.delete(token);
+        }, PREVIEW_PORT_TOKEN_TTL_MS);
+        pendingPreviewPortTokens.set(token, timer);
+    }
+    return {
+        sessionId: rec['sessionId'],
+        type: 'port',
+        mids: rec['mids'].filter((m) => typeof m === 'string'),
+    };
+}
 const computerPreviewAPI = {
+    ...(useLocalPreviewPort ? { openPort: openComputerPreviewPort } : {}),
     open: async () => {
         const r = await electron_1.ipcRenderer.invoke('computer-preview:open');
         // previewIpc.ts's PreviewOpenResult: a failure rejects as before, now
@@ -1312,6 +1721,17 @@ const computerPreviewAPI = {
             return null; // computer use is off
         }
     },
+    getAppIcon: async (bundleId) => {
+        if (!isValidAppIconBundleId(bundleId)) {
+            return null;
+        }
+        try {
+            return appIconOf(await electron_1.ipcRenderer.invoke('computer-preview:get-app-icon', bundleId), bundleId);
+        }
+        catch (_e) {
+            return null; // computer use is off or unavailable
+        }
+    },
     setAppPolicyFromCard: async (token, choice) => {
         if (!userActivated()) {
             return { ok: false, reason: 'no_user_activation' };
@@ -1354,6 +1774,33 @@ const computerPreviewAPI = {
             electron_1.ipcRenderer.removeListener('computer-preview:stopped-all', handler);
         };
     },
+    ...(process.platform === 'darwin'
+        ? {
+            onBrowserDenied: (callback) => {
+                if (typeof callback !== 'function') {
+                    throw new TypeError('onBrowserDenied: callback must be a function');
+                }
+                let active = true;
+                const handler = (_event, raw) => {
+                    if (!active) {
+                        return;
+                    }
+                    const parsed = browserDeniedEventOf(raw);
+                    if (parsed) {
+                        callback(parsed);
+                    }
+                };
+                electron_1.ipcRenderer.on(PRELOAD_BROWSER_DENIED_CHANNEL, handler);
+                return () => {
+                    if (!active) {
+                        return;
+                    }
+                    active = false;
+                    electron_1.ipcRenderer.removeListener(PRELOAD_BROWSER_DENIED_CHANNEL, handler);
+                };
+            },
+        }
+        : {}),
     stopAgent: async (actorId) => {
         await electron_1.ipcRenderer.invoke('computer-preview:stop-agent', actorId);
     },
@@ -1429,6 +1876,63 @@ const computerPreviewAPI = {
         catch (_e) {
             return { ok: false, reason: 'unavailable' };
         }
+    },
+    getFgStageActive: async () => {
+        const raw = await electron_1.ipcRenderer.invoke('computer:get-fg-stage-active');
+        return raw === true;
+    },
+    getFgStageState: async () => {
+        const raw = await electron_1.ipcRenderer.invoke('computer:get-fg-stage-state');
+        return fgStageWindowStateOf(raw);
+    },
+    onFgStageActive: (callback) => {
+        if (typeof callback !== 'function') {
+            return () => { };
+        }
+        const sub = { callback };
+        fgStageActiveSubscribers.add(sub);
+        if (!fgStageActiveIpcAttached) {
+            fgStageActiveIpcAttached = true;
+            electron_1.ipcRenderer.on('computer:fg-stage-active', dispatchFgStageActive);
+        }
+        return () => {
+            if (!fgStageActiveSubscribers.delete(sub)) {
+                return;
+            }
+            if (fgStageActiveSubscribers.size === 0 && fgStageActiveIpcAttached) {
+                fgStageActiveIpcAttached = false;
+                electron_1.ipcRenderer.removeListener('computer:fg-stage-active', dispatchFgStageActive);
+            }
+        };
+    },
+    getFgStageSplitHeld: async () => {
+        const raw = await electron_1.ipcRenderer.invoke('computer:get-fg-stage-split-held');
+        return raw === true;
+    },
+    onFgStageSplitHeld: (callback) => {
+        if (typeof callback !== 'function') {
+            return () => { };
+        }
+        const sub = { callback };
+        fgStageSplitHeldSubscribers.add(sub);
+        if (!fgStageSplitHeldIpcAttached) {
+            fgStageSplitHeldIpcAttached = true;
+            electron_1.ipcRenderer.on('computer:fg-stage-split-held', dispatchFgStageSplitHeld);
+        }
+        return () => {
+            if (!fgStageSplitHeldSubscribers.delete(sub)) {
+                return;
+            }
+            if (fgStageSplitHeldSubscribers.size === 0 &&
+                fgStageSplitHeldIpcAttached) {
+                fgStageSplitHeldIpcAttached = false;
+                electron_1.ipcRenderer.removeListener('computer:fg-stage-split-held', dispatchFgStageSplitHeld);
+            }
+        };
+    },
+    exitFgStageSplit: async () => {
+        const raw = await electron_1.ipcRenderer.invoke('computer:exit-fg-stage-split');
+        return raw === true;
     },
 };
 electron_1.contextBridge.exposeInMainWorld('nativeNotifications', notificationAPI);
@@ -7655,7 +8159,121 @@ if (!isRemoteWindow) {
     "Agent Access": "智能体访问权限",
     "Click the button in this window to choose.": "请点击此窗口中的按钮进行选择。",
     "Reveal in Finder": "在访达中显示",
-    "A chunk is a section of the page. Long pages are chunked so that only the sections that are relevant to your query are read.": "片段是网页中的一个区块。较长的页面会被切分为多个片段，从而只读取与您查询相关的部分。"
+    "A chunk is a section of the page. Long pages are chunked so that only the sections that are relevant to your query are read.": "片段是网页中的一个区块。较长的页面会被切分为多个片段，从而只读取与您查询相关的部分。",
+    "Checking Remote Control…": "正在检查远程控制…",
+    "Remote Control is still starting up. Try again in a moment.": "远程控制仍在启动中，请稍后再试。",
+    "One-time Remote Control pairing link": "一次性远程控制配对链接",
+    "One-time link — don't share in chat": "一次性链接 — 请勿在聊天中分享",
+    "Pair a new device": "配对新设备",
+    "10-digit pairing code": "10 位配对码",
+    "Preparing pairing code…": "正在生成配对码…",
+    "Generate new code": "重新生成配对码",
+    "Pairing code expired": "配对码已过期",
+    "Couldn't prepare a pairing code. Try again.": "无法生成配对码，请重试。",
+    "Couldn't generate a new pairing code. Try again.": "无法生成新的配对码，请重试。",
+    "Previous 10-digit code was replaced. Earlier unused QR links stay valid until they expire.": "此前的 10 位配对码已被替换。更早生成的未使用二维码链接在过期前仍然有效。",
+    "Single-use for one device; using either the code or QR link expires both. Requests without a valid code or link are automatically denied.": "仅限单台设备一次性使用；使用配对码或二维码链接中的任一项后，两者均会失效。未携带有效配对码或链接的请求将被自动拒绝。",
+    "Scan the QR code or enter the one-time code on your other device to pair automatically.": "在另一台设备上扫描二维码或输入一次性配对码即可自动配对。",
+    "Generate a one-time pairing code or QR link to connect another device.": "生成一次性配对码或二维码链接以连接其他设备。",
+    "Unpair this device? It will be disconnected and will need to pair again to connect.": "取消配对此设备？设备将断开连接，后续需重新配对才能连接。",
+    "Couldn't unpair the device. Try again, or turn off Remote Control in Settings.": "无法取消配对此设备。请重试，或在“设置”中关闭远程控制。",
+    "Device unpaired.": "设备已取消配对。",
+    "The list of remote devices is not available right now. Devices may still be connected.": "当前无法获取远程设备列表，但已配对设备可能仍处于连接状态。",
+    "Marketplace installs aren't available remotely. Open this chat on the paired computer to add this plugin.": "远程端暂不支持从插件市场安装。请在已配对的电脑上打开此对话以添加该插件。",
+    "Stop & send": "停止并发送",
+    "Stop current turn and send now": "停止当前回合并立即发送",
+    "Click to resume": "点击恢复",
+    "Resume to load": "恢复以加载",
+    "Resume environment to load media": "恢复环境以加载媒体",
+    "Resuming environment to load media": "正在恢复环境以加载媒体",
+    "Resuming this chat's environment to load media.": "正在恢复此对话的环境以加载媒体。",
+    "This chat's environment is paused. Click to resume and load media.": "此对话的环境已暂停，点击恢复并加载媒体。",
+    "This chat's environment is paused. Click to resume and load this image.": "此对话的环境已暂停，点击恢复并加载此图片。",
+    "This chat's environment is paused. Close this preview and click a tile to resume.": "此对话的环境已暂停，请关闭此预览并点击卡片以恢复。",
+    "Resume it to browse this folder.": "恢复环境后即可浏览此文件夹。",
+    "Resume it to browse workspace files.": "恢复环境后即可浏览工作区文件。",
+    "Resume it to load this PDF.": "恢复环境后即可加载此 PDF。",
+    "Resume it to load this recording.": "恢复环境后即可加载此录屏。",
+    "Resume it to load this artifact.": "恢复环境后即可加载此产物。",
+    "Resume it to load this image.": "恢复环境后即可加载此图片。",
+    "Resume it to load this media.": "恢复环境后即可加载此媒体。",
+    "Resume it to load this audio file.": "恢复环境后即可加载此音频文件。",
+    "Permissions & domains": "权限与域名",
+    "Back to Permissions": "返回权限设置",
+    "Control what the agent can access and run without asking for approval.": "控制智能体无需请求批准即可访问和运行的内容。",
+    "Allow, ask, or block websites the agent can visit in the browser or read directly (same list as Permissions). Browser subagent requires Google Chrome.": "允许、询问或拦截智能体可在浏览器访问或直接读取的网站（与“权限”共用同一列表）。浏览器子智能体需要 Google Chrome。",
+    "Allow, ask, or block websites the agent can visit in the browser or read directly (same list as Permissions). Browser subagent runs in the built-in browser, so no separate browser install is needed.": "允许、询问或拦截智能体可在浏览器访问或直接读取的网站（与“权限”共用同一列表）。浏览器子智能体运行在内置浏览器中，无需单独安装浏览器。",
+    "One list for all websites the agent can visit or read. Accessible from both Permissions and Browser.": "所有可供智能体访问或读取的网站统一使用同一列表，可在“权限”和“浏览器”设置中同步管理。",
+    "Using computer": "正在使用电脑",
+    "Using computer · Thinking…": "正在使用电脑 · 思考中…",
+    "Using browser and computer": "正在同时使用浏览器和电脑",
+    "No computer steps recorded": "未记录任何电脑操作步骤",
+    "Unverified signature (may be unsigned or ad-hoc)": "签名未验证（可能未签名或为临时签名）",
+    "Couldn’t verify this app with the host. Allow stays disabled — deny this request.": "无法通过宿主机验证此应用。“允许”选项将保持禁用，请拒绝此请求。",
+    "Browser Use suggestion": "浏览器使用建议",
+    "High-stakes browser action": "高风险浏览器操作",
+    "Controlled elsewhere": "已在别处控制",
+    "Starting the browser…": "正在启动浏览器…",
+    "The browser session restarted; earlier tabs were closed.": "浏览器会话已重启；此前的标签页已关闭。",
+    "Couldn't load Chrome sites.": "无法加载 Chrome 网站。",
+    "Configure your interface layout, chat input, application behavior, and workspace defaults.": "配置界面布局、对话输入、应用行为与默认工作区设置。",
+    "Configure voice mode and speech dictation preferences.": "配置语音模式与语音听写偏好设置。",
+    "New: Gemini can listen to your voice directly. Turn this on to attach your recording so the model hears it natively, not just the transcript.": "新功能：Gemini 现已支持直接聆听您的语音。开启后将附加您的录音，使模型原生理解语音而不仅是转写文本。",
+    "No mic audio detected. Switch mic": "未检测到麦克风音频，切换麦克风",
+    "Voice dictation is busy right now. Try again in a few minutes.": "语音听写服务当前繁忙，请几分钟后重试。",
+    "The voice dictation quota for this account is used up. Try again later.": "此账号的语音听写配额已用尽，请稍后再试。",
+    "Voice dictation isn't available for this account. If your organization manages your account, ask your admin to check your license.": "此账号暂不可用语音听写。如果您的账号由组织管理，请联系管理员检查许可证。",
+    "Billing for voice dictation needs attention. Ask your admin to check your organization's billing settings.": "语音听写的计费设置需要处理，请联系管理员检查组织的计费配置。",
+    "Your network blocked voice dictation. Ask your admin to allow HTTP/2 to the voice dictation service and exempt it from TLS inspection.": "您的网络拦截了语音听写服务。请联系管理员放行语音听写服务的 HTTP/2 流量并将其排除在 TLS 检查之外。",
+    "Review hooks before enabling": "启用前请先审核 Hooks",
+    "Disabled until you review and enable this plugin.": "在您审核并启用此插件之前将保持禁用状态。",
+    "Start a conversation to open this view": "请先发起一个对话以打开此视图",
+    "This plugin view runs inside a conversation. Start a new conversation, then open it again.": "此插件视图需在对话内运行。请先新建对话，然后再重新打开。",
+    "This plugin may be uninstalled, disabled, or unavailable in your current conversation.": "此插件可能已卸载、已禁用，或在当前对话中不可用。",
+    "When enabled, the agent will include default plugins, including default skills.": "启用后，智能体将包含默认插件（含默认技能）。",
+    "Include default plugins, such as default skills.": "包含默认插件（例如默认技能）。",
+    "Accept suggestion (Tab)": "接受建议 (Tab)",
+    "Code search is only available for local workspaces.": "代码搜索仅适用于本地工作区。",
+    "This host cannot create a workspace there.": "此主机无法在该位置创建工作区。",
+    "Couldn't start signing in. Try again.": "无法启动登录流程，请重试。",
+    "Your browser blocked the sign-in page. Select Sign in on the bundle's page to try again.": "您的浏览器拦截了登录页面，请在组合包页面点击“登录”重试。",
+    "Failed to load diff contents.": "加载差异内容失败。",
+    "Failed to cancel task": "取消任务失败",
+    "Your organization's AI spending limit was reached. Ask your admin to raise it.": "您的组织已达到 AI 消费上限，请联系管理员提高额度。",
+    "Access denied: couldn't load your conversations. Check that your account has an active Gemini Enterprise license for this project, or contact your organization administrator.": "访问被拒绝：无法加载您的对话。请确认您的账号在此项目上拥有有效的 Gemini Enterprise 许可证，或联系组织管理员。",
+    "Telemetry is disabled for enterprise and Google Cloud plans.": "企业版与 Google Cloud 方案已禁用遥测。",
+    "Recents": "最近使用",
+    "Expand table": "展开表格",
+    "Manage API Key": "管理 API 密钥",
+    "Show API key": "显示 API 密钥",
+    "Saved Gemini API key": "已保存的 Gemini API 密钥",
+    "Trusted (inherited)": "已信任（继承）",
+    "Couldn't trust this folder.": "无法信任此文件夹。",
+    "Open the Swarm UI": "打开 Swarm 界面",
+    "Uploading to Drive…": "正在上传到 Google Drive…",
+    "Loading branches…": "正在加载分支…",
+    "Loading workspace plugins...": "正在加载工作区插件...",
+    "Checking availability…": "正在检查可用性…",
+    "Pending message cancelled": "待发送消息已取消",
+    "Moved conversation up": "已将对话上移",
+    "Moved conversation down": "已将对话下移",
+    "Couldn't return conversation to Inbox": "无法将对话移回收件箱",
+    "Conversations (Archived)": "对话（已归档）",
+    "Project archived": "项目已归档",
+    "No projects found": "未找到任何项目",
+    "No folder selected": "未选择文件夹",
+    "No logs available.": "暂无可用日志。",
+    "No organization-approved MCP servers are available": "暂无经组织批准的可用 MCP 服务器",
+    "All plugins in this bundle are blocked by organization policy.": "此组合包中的所有插件均已被组织策略拦截。",
+    "Remaining plugins in this bundle are blocked by organization policy.": "此组合包中的其余插件均已被组织策略拦截。",
+    "Local agents are disabled by your organization administrator.": "本地智能体已被您的组织管理员禁用。",
+    "Hosted remote agents are disabled by your organization administrator.": "托管远程智能体已被您的组织管理员禁用。",
+    "No models are enabled by your organization policy. Contact your administrator to allow models.": "您的组织策略未启用任何模型，请联系管理员允许使用模型。",
+    "Your agent’s ability to execute commands is also controlled by enterprise security policies.": "您的智能体执行命令的能力同样受企业安全策略控制。",
+    "Messages now send immediately. Configure in settings. Instead of queueing, try asking the agent to do something after the current task.": "消息现在将立即发送（可在设置中修改）。与其排队发送，不妨直接告诉智能体在当前任务完成后接着执行。",
+    "Updates also apply automatically on next restart.": "更新也会在下次重启时自动应用。",
+    "Your own OAuth client": "您自己的 OAuth 客户端",
+    "Put large folders or batches of files in Google Drive, then sign in to your Google Drive account to reference them directly with @drive.": "将大型文件夹或批量文件放入 Google Drive，登录您的 Google Drive 账号后即可通过 @drive 直接引用。"
 };
 
   const coreWords = {
@@ -11400,6 +12018,103 @@ if (!isRemoteWindow) {
 
     if (/^Image fetch failed \(status ([^)]+)\)$/.test(trimmed)) {
       const fixed = trimmed.replace(/^Image fetch failed \(status ([^)]+)\)$/, (_m, code) => '图片获取失败（状态码 ' + code + '）');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    // ===== Antigravity v2.42.0 动态规则：配对过期/取消配对 / 恢复加载 / 签名验证 / 电脑控制思考态 / 语音网络拦截 / 始终允许（全回调函数 $-安全） =====
+    if (/^Expires in (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Expires in (.+)$/, (_m, t) => '将在 ' + t + ' 后过期');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Unpair (.+?) \(([^)]+)\)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Unpair (.+?) \(([^)]+)\)$/, (_m, dev, id) => '取消配对 ' + dev + ' (' + id + ')');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Resume environment to load (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Resume environment to load (.+)$/, (_m, item) => '恢复环境以加载 ' + item);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Resuming environment to load (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Resuming environment to load (.+)$/, (_m, item) => '正在恢复环境以加载 ' + item);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Signed by (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Signed by (.+)$/, (_m, auth) => '签名者：' + auth);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Using computer \((\d+)s\)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Using computer \((\d+)s\)$/, (_m, s) => '正在使用电脑 (' + s + '秒)');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Using computer · Thinking \((\d+)s\)…$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Using computer · Thinking \((\d+)s\)…$/, (_m, s) => '正在使用电脑 · 思考中 (' + s + '秒)…');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Using computer · (.+?) · Thinking \((\d+)s\)…$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Using computer · (.+?) · Thinking \((\d+)s\)…$/, (_m, apps, s) => '正在使用电脑 · ' + apps + ' · 思考中 (' + s + '秒)…');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Using computer · (.+?) · Thinking…$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Using computer · (.+?) · Thinking…$/, (_m, apps) => '正在使用电脑 · ' + apps + ' · 思考中…');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Always isn['’]t offered for (.+?): it runs as a standalone executable without an app bundle\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Always isn['’]t offered for (.+?): it runs as a standalone executable without an app bundle\.$/, (_m, app) => '不支持为 ' + app + ' 设置“始终允许”：该程序为无应用包结构的独立可执行文件。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Your network blocked voice dictation\. Ask your admin to allow HTTP\/2 to (.+?) and exempt it from TLS inspection\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Your network blocked voice dictation\. Ask your admin to allow HTTP\/2 to (.+?) and exempt it from TLS inspection\.$/, (_m, host) => '您的网络拦截了语音听写。请联系管理员放行到 ' + host + ' 的 HTTP/2 流量并将其排除在 TLS 检查之外。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Your network blocked voice dictation\. Ask your admin to exempt (.+?) from TLS inspection\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Your network blocked voice dictation\. Ask your admin to exempt (.+?) from TLS inspection\.$/, (_m, host) => '您的网络拦截了语音听写。请联系管理员将 ' + host + ' 排除在 TLS 检查之外。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Your network blocked voice dictation\. Ask your admin to allow HTTP\/2 to (.+?)\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Your network blocked voice dictation\. Ask your admin to allow HTTP\/2 to (.+?)\.$/, (_m, host) => '您的网络拦截了语音听写。请联系管理员放行到 ' + host + ' 的 HTTP/2 流量。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Your network['’]s proxy blocked voice dictation\. Ask your admin to allow connections to (.+?)\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Your network['’]s proxy blocked voice dictation\. Ask your admin to allow connections to (.+?)\.$/, (_m, host) => '您的网络代理拦截了语音听写。请联系管理员允许连接到 ' + host + '。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Always allow '(.+)'$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Always allow '(.+)'$/, (_m, pat) => "始终允许 '" + pat + "'");
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Couldn['’]t import cookies for (.+?)\. Try again\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Couldn['’]t import cookies for (.+?)\. Try again\.$/, (_m, site) => '无法导入 ' + site + ' 的 Cookie，请重试。');
       cacheSet(trimmed, fixed);
       return replaceTrimmed(text, trimmed, fixed);
     }

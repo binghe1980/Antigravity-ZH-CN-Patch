@@ -4,6 +4,22 @@ This document tracks all version releases, core architecture adaptations, and fe
 
 ---
 
+## v2.42.0 (2026-12-20) — Official v2.42.0 Major Release Support: +14 Main-Process Modules, Clipboard Access Dialog Patch & Remote Pairing / Paused-Env Resume / Unified Permissions Coverage
+
+### 1. Official v2.42.0 Main-Process Sync & Dual-Unpack Parity Build
+- **Full Main-Process Module Sync (+14 Added / -8 Removed / 77 Updated)**: Audited the clean upstream `Antigravity v2.42.0` archive (`isLocalizedAsar === false`), synced all 14 newly added modules (`dist/scriptJailLockdown.js`, `dist/computer/browserDeniedNotice.js`, `dist/computer/desktopHelperDriver.js`, `dist/computerActuator/intentFacade.js`, `dist/computerActuator/intentMediator.js`, `dist/computerActuator/occludedFreezePolicy.js`, `dist/desktopHost/localPreviewPort.js`, etc.), pruned 8 removed legacy modules (`browserEngine/*`, `certTrust.js`, `mac/windowsComputerDriver.js`, etc.), and updated 77 modules in `extracted/dist/`.
+- **Built-in Browser Clipboard Access Native Dialog Patch**: Added Section 31 in `localize.js` for the newly introduced `Clipboard access` confirmation dialog in `dist/webviewBrowser.js` (`Allow`/`Block`, `${origin} wants to read your clipboard.`); all 31 main-process patch sections hit with **`0` skips**.
+- **Version Gate Alignment & Official Unpack Spec Parity**: Bumped `localize.js`, `package.json`, `extracted/package.json`, `install_mac.sh`, `index.html`, and `app.asar.ready` to **`2.42.0`**, packing with `--unpack "icon.ico" --unpack-dir "**/chrome-devtools-mcp"` for exact 378-entry `app.asar.unpacked` header parity at **`9,718,787` bytes (`9.27 MiB`)**.
+
+### 2. v2.42.0 `i18n/en.json` Deep Audit & `$`-Safe Dynamic Rules (`5,915` Zero-Duplicate Keys, +16 Dynamic Rules)
+- **v2.42.0 Web UI Additions (+114 Zero-Duplicate Entries, covering brand-new strings still untranslated in upstream `zh-CN.json`)**: Localized Remote Control device pairing (`Checking Remote Control…`, `Pair a new device`, `10-digit pairing code`, `One-time Remote Control pairing link`, `Device unpaired.`), `Stop & send` / `Stop current turn and send now`, paused-environment media resume prompts (`Click to resume`, `Resume to load`, `Resume it to load this PDF/image/recording/artifact/audio file.`), unified `Permissions & domains` settings, combined Computer & Browser Use states (`Using computer · Thinking…`, `Using browser and computer`, `Browser Use suggestion`, `High-stakes browser action`, `Controlled elsewhere`), native Gemini voice audio attachment, enterprise/network voice dictation notices, and Hooks review prompts.
+- **16 Callback-Only `$`-Safe Dynamic Rules**: Added idempotent callback rules for `Expires in ...`, `Unpair ... (...)`, `Resume/Resuming environment to load ...`, `Signed by ...`, `Using computer (Ns)` / `Using computer · ... · Thinking (Ns)…`, `Always isn't offered for ... (standalone executable)`, 4 voice-dictation network/proxy block notices, `Always allow '...'`, and `Couldn't import cookies for ...`.
+
+### 3. Verification & Test Gate
+- Added and registered `ticket-67-v2420-features.test.js`; **75/75 TDD test suites 100% ALL GREEN**, with all 211 `extracted/dist/**/*.js` files passing `node --check` and `bash -n install_mac.sh` passing.
+
+---
+
 ## v2.40.1 (2026-12-15) — Official v2.40.1 Hotfix Support: Zero-Rate-Limit One-Click Fallback & Computer/Browser Action Step Polish
 
 ### 1. Official v2.40.1 Main-Process Audit & Dual-Unpack Parity Build

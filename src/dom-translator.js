@@ -3629,6 +3629,103 @@
       cacheSet(trimmed, fixed);
       return replaceTrimmed(text, trimmed, fixed);
     }
+
+    // ===== Antigravity v2.42.0 动态规则：配对过期/取消配对 / 恢复加载 / 签名验证 / 电脑控制思考态 / 语音网络拦截 / 始终允许（全回调函数 $-安全） =====
+    if (/^Expires in (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Expires in (.+)$/, (_m, t) => '将在 ' + t + ' 后过期');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Unpair (.+?) \(([^)]+)\)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Unpair (.+?) \(([^)]+)\)$/, (_m, dev, id) => '取消配对 ' + dev + ' (' + id + ')');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Resume environment to load (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Resume environment to load (.+)$/, (_m, item) => '恢复环境以加载 ' + item);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Resuming environment to load (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Resuming environment to load (.+)$/, (_m, item) => '正在恢复环境以加载 ' + item);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Signed by (.+)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Signed by (.+)$/, (_m, auth) => '签名者：' + auth);
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Using computer \((\d+)s\)$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Using computer \((\d+)s\)$/, (_m, s) => '正在使用电脑 (' + s + '秒)');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Using computer · Thinking \((\d+)s\)…$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Using computer · Thinking \((\d+)s\)…$/, (_m, s) => '正在使用电脑 · 思考中 (' + s + '秒)…');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Using computer · (.+?) · Thinking \((\d+)s\)…$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Using computer · (.+?) · Thinking \((\d+)s\)…$/, (_m, apps, s) => '正在使用电脑 · ' + apps + ' · 思考中 (' + s + '秒)…');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Using computer · (.+?) · Thinking…$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Using computer · (.+?) · Thinking…$/, (_m, apps) => '正在使用电脑 · ' + apps + ' · 思考中…');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Always isn['’]t offered for (.+?): it runs as a standalone executable without an app bundle\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Always isn['’]t offered for (.+?): it runs as a standalone executable without an app bundle\.$/, (_m, app) => '不支持为 ' + app + ' 设置“始终允许”：该程序为无应用包结构的独立可执行文件。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Your network blocked voice dictation\. Ask your admin to allow HTTP\/2 to (.+?) and exempt it from TLS inspection\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Your network blocked voice dictation\. Ask your admin to allow HTTP\/2 to (.+?) and exempt it from TLS inspection\.$/, (_m, host) => '您的网络拦截了语音听写。请联系管理员放行到 ' + host + ' 的 HTTP/2 流量并将其排除在 TLS 检查之外。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Your network blocked voice dictation\. Ask your admin to exempt (.+?) from TLS inspection\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Your network blocked voice dictation\. Ask your admin to exempt (.+?) from TLS inspection\.$/, (_m, host) => '您的网络拦截了语音听写。请联系管理员将 ' + host + ' 排除在 TLS 检查之外。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Your network blocked voice dictation\. Ask your admin to allow HTTP\/2 to (.+?)\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Your network blocked voice dictation\. Ask your admin to allow HTTP\/2 to (.+?)\.$/, (_m, host) => '您的网络拦截了语音听写。请联系管理员放行到 ' + host + ' 的 HTTP/2 流量。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Your network['’]s proxy blocked voice dictation\. Ask your admin to allow connections to (.+?)\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Your network['’]s proxy blocked voice dictation\. Ask your admin to allow connections to (.+?)\.$/, (_m, host) => '您的网络代理拦截了语音听写。请联系管理员允许连接到 ' + host + '。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Always allow '(.+)'$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Always allow '(.+)'$/, (_m, pat) => "始终允许 '" + pat + "'");
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    if (/^Couldn['’]t import cookies for (.+?)\. Try again\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(/^Couldn['’]t import cookies for (.+?)\. Try again\.$/, (_m, site) => '无法导入 ' + site + ' 的 Cookie，请重试。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
     // 5. 大小写不敏感词典查找与末尾标点剥离重拼（O(1)，命中写入 stringCache）
     const caseInsensitiveHit = lowerDictionary.get(trimmed.toLowerCase());
     if (caseInsensitiveHit !== undefined) {

@@ -71,7 +71,7 @@ assert.equal(
   true,
   'app.asar.ready 必须携带 --unpack-dir "**/chrome-devtools-mcp" 解包标记'
 );
-assert.ok(readyHeader.files?.dist?.files?.['certTrust.js'], 'app.asar.ready 应包含 v2.40.0 新增的 dist/certTrust.js');
+// 注：官方 v2.42.0 移除了 dist/certTrust.js，保留仍随主干演进的两个 v2.40.0 新增模块校验
 assert.ok(readyHeader.files?.dist?.files?.actuator?.files?.['rendererProxy.js'], 'app.asar.ready 应包含 v2.40.0 新增的 dist/actuator/rendererProxy.js');
 assert.ok(readyHeader.files?.dist?.files?.desktopHost?.files?.['finalScreenshots.js'], 'app.asar.ready 应包含 v2.40.0 新增的 dist/desktopHost/finalScreenshots.js');
 

@@ -4,6 +4,22 @@
 
 ---
 
+## v2.42.0 (2026-12-20) — 精准适配官方 2.42.0 大版本：同步 14 个新增主进程模块、内置浏览器剪贴板授权原生弹窗汉化及远程配对/暂停环境恢复/统一权限域名全量覆盖
+
+### 1. 官方 v2.42.0 主进程差异同步与原生瘦身包重编
+- **主进程模块全量对齐（+14 新增 / -8 移除 / 77 更新）**：基于纯净官方 `Antigravity v2.42.0` 原版 `app.asar`（`isLocalizedAsar === false`）同步官方新增的 14 个主进程模块（含 `dist/scriptJailLockdown.js`、`dist/computer/browserDeniedNotice.js`、`dist/computer/desktopHelperDriver.js`、`dist/computerActuator/intentFacade.js`、`dist/computerActuator/intentMediator.js`、`dist/computerActuator/occludedFreezePolicy.js`、`dist/desktopHost/localPreviewPort.js` 等），同步清理官方已下线的 8 个旧模块（`browserEngine/*`、`certTrust.js`、`mac/windowsComputerDriver.js` 等）并更新 77 个模块至 `extracted/dist/`。
+- **新增内置浏览器剪贴板访问原生弹窗补丁**：在 `localize.js` 新增第 31 组补丁覆盖 `dist/webviewBrowser.js` 新引入的 `Clipboard access` 原生询问对话框（`Allow`/`Block` ➔ `允许`/`拦截`、`wants to read your clipboard` 等）；全量 31 组主进程补丁点实现 **`0` 跳过 100% 命中**。
+- **版本门禁与官方双解包规格对齐**：同步将 `localize.js`、`package.json`、`extracted/package.json`、`install_mac.sh`、`index.html` 与 `app.asar.ready` 升至 **`2.42.0`**；携带 `--unpack "icon.ico" --unpack-dir "**/chrome-devtools-mcp"` 规范重打包，`app.asar.unpacked` 共 378 项解包头与官方原版 100% 一致，`app.asar.ready` 精确为 **`9,718,787` 字节（`9.27 MiB`）**。
+
+### 2. v2.42.0 内嵌前端 `i18n/en.json` 全量扫漏与动态规则增强（词典总计 5,915 键 0 重复，+16 组 `$`-安全动态规则）
+- **v2.42.0 Web UI 深度增量补齐（`+114` 条零重复词条，覆盖官方 `zh-CN.json` 尚未翻译的新功能文案）**：覆盖远程控制设备配对（`Checking Remote Control…`/`Pair a new device`/`10-digit pairing code`/`One-time Remote Control pairing link`/`Device unpaired.` 等）、中断并立即发送（`Stop & send`/`Stop current turn and send now`）、暂停环境媒体恢复加载（`Click to resume`/`Resume to load`/`Resume it to load this PDF/image/recording/artifact/audio file.` 等）、统一权限与域名设置（`Permissions & domains`/`Back to Permissions`）、桌面控制与浏览器联动（`Using computer · Thinking…`/`Using browser and computer`/`Browser Use suggestion`/`High-stakes browser action`/`Controlled elsewhere`）、Gemini 语音原生音频附加、语音听写企业/网络拦截说明、Hooks 启用前审核、企业消费上限与策略拦截提示。
+- **全回调函数 `$`-安全动态规则（`+16` 组）**：新增 `Expires in ...`、`Unpair ... (...)`、`Resume/Resuming environment to load ...`、`Signed by ...`、`Using computer (Ns)` / `Using computer · ... · Thinking (Ns)…`、`Always isn't offered for ... (standalone executable)`、4 组语音听写网络/代理拦截提示、`Always allow '...'`、`Couldn't import cookies for ...` 共 16 组纯回调函数动态规则，杜绝 `$1`/`$&` 模板替换风险并保持二次翻译幂等。
+
+### 3. 全链路验证与测试门禁
+- 新增并注册 [`ticket-67-v2420-features.test.js`](tests/ticket-67-v2420-features.test.js)；全工程 **75/75 组 TDD 自动化测试套件 100% ALL GREEN**，全部 211 个 `extracted/dist/**/*.js` 通过 `node --check`、`bash -n install_mac.sh` 通过。
+
+---
+
 ## v2.40.1 (2026-12-15) — 精准适配官方 2.40.1 热更新版：一键更新器免限流自动回退、桌面控制/浏览器操作步骤标签与动态规则增量补齐
 
 ### 1. 官方 v2.40.1 主进程核验与原生瘦身包重编

@@ -29,8 +29,8 @@ const {
   findAvailablePatch,
 } = require('./auto-restore');
 
-const CURRENT_VERSION = '2.40.1';
-const RELEASE_VERSION = '2.40.1'; // 补丁发版追踪号；CURRENT_VERSION 保持与目标客户端及 app.asar.ready 一致
+const CURRENT_VERSION = '2.42.0';
+const RELEASE_VERSION = '2.42.0'; // 补丁发版追踪号；CURRENT_VERSION 保持与目标客户端及 app.asar.ready 一致
 
 function compareVersions(v1, v2) {
   const parse = (v) => {
@@ -2258,6 +2258,37 @@ function describeSshConfigProblem(file, { what, why, fix }) {
     maximize: '最大化',
     close: '关闭',
 };`
+      );
+    }
+  }
+
+  // 31. Localize dist/webviewBrowser.js (v2.42.0 内置浏览器剪贴板读取授权原生弹窗)
+  const webviewBrowserPath = path.join(targetExtractDir, 'dist', 'webviewBrowser.js');
+  if (fs.existsSync(webviewBrowserPath)) {
+    const webviewBrowserRaw = fs.readFileSync(webviewBrowserPath, 'utf-8');
+    if (webviewBrowserRaw.includes("title: 'Clipboard access',")) {
+      replaceInFile(
+        webviewBrowserPath,
+        `            const promptOptions = {
+                type: 'question',
+                buttons: ['Allow', 'Block'],
+                defaultId: 1,
+                cancelId: 1,
+                noLink: true,
+                title: 'Clipboard access',
+                message: \`\${origin} wants to read your clipboard.\`,
+                detail: 'Only allow clipboard access if you expect this site to paste text or data.',
+            };`,
+        `            const promptOptions = {
+                type: 'question',
+                buttons: ['允许', '拦截'],
+                defaultId: 1,
+                cancelId: 1,
+                noLink: true,
+                title: '剪贴板访问权限',
+                message: \`\${origin} 请求读取您的剪贴板。\`,
+                detail: '请仅在您预期该网站粘贴文本或数据时才允许访问剪贴板。',
+            };`
       );
     }
   }

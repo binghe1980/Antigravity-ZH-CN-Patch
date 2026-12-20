@@ -4,9 +4,8 @@
  * actuator and its live preview, with no Electron:
  *
  * - the helper supervisor (DesktopHelper, with the fd 3 frame pipe when the
- *   preview is on) and the surface (Layer 3): the Mac one, or on Windows the
- *   reduced WindowsComputerSurfaceDriver (none of the optional features
- *   below exists there);
+ *   preview is on) and the unified surface (Layer 3): DesktopHelperDriver,
+ *   configured by a frozen DesktopHostPlatformConfig;
  * - Layer 2 (`registerComputerActuator`) on a Layer 1 ActuatorClient;
  * - the kill switch and the user's Stop (it ends the turn; nothing is kept);
  * - the preview (P3-1): PreviewManager (helper streams for what the agents
@@ -16,6 +15,8 @@
  * `main.ts` runs it headless.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.WINDOWS_HOST_PLATFORM = exports.MACOS_HOST_PLATFORM = void 0;
+exports.focusWindowsHubWindow = focusWindowsHubWindow;
 exports.scriptRunnerFor = scriptRunnerFor;
 exports.stopLikePause = stopLikePause;
 exports.endsTileTakeovers = endsTileTakeovers;
@@ -28,43 +29,84 @@ exports.cursorEndActivity = cursorEndActivity;
 exports.startDesktopHost = startDesktopHost;
 const computerActuator_1 = require("../computerActuator");
 const desktopHelper_1 = require("../computer/desktopHelper");
-const macComputerDriver_1 = require("../computer/macComputerDriver");
-const windowsComputerDriver_1 = require("../computer/windowsComputerDriver");
+const desktopHelperDriver_1 = require("../computer/desktopHelperDriver");
 const config_1 = require("./config");
 const activityThrottle_1 = require("./activityThrottle");
 const scriptSelftest_1 = require("./scriptSelftest");
 const colors_1 = require("./colors");
 const previewManager_1 = require("./previewManager");
 const takeovers_1 = require("./takeovers");
+const fgStage_1 = require("../computer/fgStage");
 const appLock_1 = require("./appLock");
 const agentCursor_1 = require("./agentCursor");
 const protocol_1 = require("./protocol");
-const appTiers_1 = require("../computer/appTiers");
+const appIdCodec_1 = require("../computer/appIdCodec");
 const driver_1 = require("../computerActuator/driver");
 const finalScreenshots_1 = require("./finalScreenshots");
 const pairing_1 = require("./pairing");
 const rtcSender_1 = require("./rtcSender");
 const viewerHandler_1 = require("./viewerHandler");
 const rtcTransport_1 = require("./rtcTransport");
+/** Helper focus_hub budget (1500 ms activate + 1000 ms restore + headroom). */
+const FOCUS_HUB_TIMEOUT_MS = 3000;
 /**
- * What the Windows surface doesn't have: asking for one is a wiring bug, so
- * the host refuses to start rather than run it half-on.
+ * Best-effort navigation-only lift of a verified Hub window via the Windows
+ * helper's `focus_hub` op; never spawns, kills, or throws.
  */
-function assertWindowsOptions(o) {
+async function focusWindowsHubWindow(helper, windowId) {
+    if (helper.running === false) {
+        return 'skipped';
+    }
+    const raw = (0, desktopHelperDriver_1.windowIdOf)(windowId);
+    const args = raw && raw <= 0xffffffff ? { window_id: raw } : {};
+    try {
+        const r = await helper.call('focus_hub', args, FOCUS_HUB_TIMEOUT_MS, {
+            softTimeout: true,
+            onlyIfRunning: true,
+        });
+        if (r.ok) {
+            return 'ok';
+        }
+        return r.error_code === 'USER_TAKEOVER' ? 'fenced' : 'skipped';
+    }
+    catch {
+        return 'skipped';
+    }
+}
+/** Default host platform config for macOS (and non-win32 platforms). */
+exports.MACOS_HOST_PLATFORM = Object.freeze({
+    driverProfile: desktopHelperDriver_1.MACOS_DRIVER_PROFILE,
+    supportsScriptPath: true,
+    focusAppOnLockTakeover: true,
+});
+/** Default host platform config for Windows. */
+exports.WINDOWS_HOST_PLATFORM = Object.freeze({
+    driverProfile: desktopHelperDriver_1.WINDOWS_DRIVER_PROFILE,
+    supportsScriptPath: false,
+    focusAppOnLockTakeover: false,
+    raiseHubWindow: focusWindowsHubWindow,
+});
+/**
+ * Rejects host options unsupported by `hp` before spawning the helper, so a
+ * wiring bug fails fast instead of running a feature half-on.
+ */
+function assertHostPlatformOptions(o, hp) {
+    const unimpl = hp.driverProfile.unimplementedOps;
     const unsupported = [
-        o.preview ? 'the live preview' : '',
-        o.remoteView ? 'remote viewing' : '',
-        o.scriptPath ? 'script mode' : '',
-        o.confirmation ? 'sensitive-action confirmation' : '',
-        o.appPolicy ? 'app policies' : '',
-        o.bgInput ? 'background input' : '',
-        o.bgPermissive ? 'permissive background input' : '',
-        o.axDiff ? 'AX snapshot diffs' : '',
-        o.fgStage ? 'foreground stage mode' : '',
-        o.fgScreenIndicator ? 'foreground screen indicator' : '',
+        o.remoteView && unimpl.has('pairing_prompt') ? 'remote viewing' : '',
+        o.scriptPath && !hp.supportsScriptPath ? 'script mode' : '',
+        o.appPolicy &&
+            (unimpl.has('code_identity') ||
+                unimpl.has('resolve_app') ||
+                unimpl.has('bind_app_blocked_ids'))
+            ? 'app policies'
+            : '',
+        o.bgPermissive && unimpl.has('bg_permissive')
+            ? 'permissive background input'
+            : '',
     ].filter(Boolean);
     if (unsupported.length) {
-        throw new Error(`the Windows desktop host does not support ${unsupported.join(', ')}`);
+        throw new Error(`this desktop host does not support ${unsupported.join(', ')}`);
     }
 }
 /**
@@ -159,7 +201,7 @@ function typingActivity(m, agents, opts) {
     else {
         return undefined;
     }
-    const bounds = (0, macComputerDriver_1.boundsOf)(m['bounds']);
+    const bounds = (0, desktopHelperDriver_1.boundsOf)(m['bounds']);
     // Legacy ax_set_value caret chunks require valid bounds; type/key/ax_key
     // may omit bounds when the focused element has no AX frame (stays at parked cursor).
     if (kind === 'ax_set_value' && !bounds) {
@@ -291,7 +333,7 @@ function cursorPhaseActivity(m, agents, phase, opts) {
     if (appId) {
         a.appId = appId;
     }
-    const bounds = (0, macComputerDriver_1.boundsOf)(m['bounds']);
+    const bounds = (0, desktopHelperDriver_1.boundsOf)(m['bounds']);
     if (bounds) {
         a.bounds = bounds;
     }
@@ -324,41 +366,51 @@ function cursorEndActivity(m, agents, opts) {
 }
 function startDesktopHost(o) {
     const log = o.log ?? ((m) => console.log(m));
-    const windows = (o.platform ?? process.platform) === 'win32';
-    if (windows) {
-        assertWindowsOptions(o);
+    const hp = o.hostPlatform ??
+        ((o.platform ?? process.platform) === 'win32'
+            ? exports.WINDOWS_HOST_PLATFORM
+            : exports.MACOS_HOST_PLATFORM);
+    assertHostPlatformOptions(o, hp);
+    if (o.scriptPath && o.scriptRunner) {
+        throw new Error('specify either scriptPath or scriptRunner, not both');
     }
     const helper = new desktopHelper_1.DesktopHelper(o.helperPath, log, o.helperArgs ?? [], {
         framePipe: !!o.preview,
+        ...(o.platform ? { platform: o.platform } : {}),
         ...(o.helperEnv ? { env: o.helperEnv } : {}),
     });
-    const driver = windows
-        ? new windowsComputerDriver_1.WindowsComputerSurfaceDriver(helper, o.actuatorId, {
-            idleProbe: o.idleProbe,
-        })
-        : new macComputerDriver_1.MacComputerSurfaceDriver(helper, o.actuatorId, {
-            idleProbe: o.idleProbe,
-            onHelperGrants: o.onHelperGrants,
-            ...(o.bgInput ? { bgInput: o.bgInput.enabled, log } : {}),
-            ...(o.bgPermissive ? { bgPermissive: o.bgPermissive.enabled, log } : {}),
-        });
+    // Register before constructing `driver` so `ready` and `helper_exit` clear
+    // `heldFgStage` and suppress in-flight FG actors before `driver`'s
+    // `onExecutorEvent` calls `pushState()` (while `activeForegroundRuns` is
+    // still > 0), avoiding a transient re-tile of a restored `FG_UNTILED` window.
+    const beforeHelperReset = {
+        exitCleared: false,
+    };
+    helper.onReady(() => {
+        beforeHelperReset.run?.();
+    });
+    helper.onExit(() => {
+        beforeHelperReset.exitCleared = beforeHelperReset.run?.() === true;
+    });
+    const driver = new desktopHelperDriver_1.DesktopHelperDriver(helper, o.actuatorId, {
+        idleProbe: o.idleProbe,
+        onHelperGrants: o.onHelperGrants,
+        ...(o.bgInput ? { bgInput: o.bgInput.enabled, log } : {}),
+        ...(o.bgPermissive ? { bgPermissive: o.bgPermissive.enabled, log } : {}),
+    }, hp.driverProfile);
     /**
-     * The agents' targets (the preview and the app lock): only the Mac surface
-     * records any, so on Windows there is never a preview stream or a lock.
+     * The agents' preview targets: recorded by DesktopHelperDriver (window-mode
+     * live preview, AppLock, FgIndicator, FgStage).
      */
-    const previews = driver instanceof macComputerDriver_1.MacComputerSurfaceDriver ? driver : undefined;
-    /**
-     * Where the Mac-helper-only notifications go (app_lock_set, agent_colors):
-     * the helper on macOS, nowhere on Windows, whose helper has no such ops.
-     */
-    const macHelperOnly = previews ? helper : { notify: () => { } };
+    const previews = driver;
+    const raiseHubWindow = hp.raiseHubWindow;
     let wasConnected = false;
     const clientName = o.clientName ?? 'desktop-host';
     let latest;
     /** One color per agent in the lease, the same on every surface. */
     const colors = new colors_1.AgentColors();
     /** The same colours for the helper's on-screen agent cursor. */
-    const cursorColors = new agentCursor_1.AgentColorSync(macHelperOnly);
+    const cursorColors = new agentCursor_1.AgentColorSync(helper);
     /** Typing chunks: at most ~15 activities/s per agent, the latest kept. */
     const activities = new activityThrottle_1.ActivityThrottle((a) => {
         sender?.sendActivity(a);
@@ -381,7 +433,7 @@ function startDesktopHost(o) {
     const emitFinalScreenshots = (update) => {
         safe(() => o.onFinalScreenshots?.(update), log);
     };
-    /** Ephemeral, conversation-scoped post-control window screenshots (macOS only). */
+    /** Ephemeral, conversation-scoped post-control window screenshots. */
     const finalScreenshots = new finalScreenshots_1.FinalScreenshotStore({
         onChange: emitFinalScreenshots,
     });
@@ -547,11 +599,10 @@ function startDesktopHost(o) {
         const nextNeverByLower = new Map();
         const allowedCasingByLower = new Map();
         for (const entry of entries) {
-            if (typeof entry.bundleId !== 'string' ||
-                !appTiers_1.BUNDLE_ID_RE.test(entry.bundleId)) {
+            if (!(0, appIdCodec_1.isAppId)(entry.bundleId)) {
                 continue;
             }
-            const lower = entry.bundleId.toLowerCase();
+            const lower = (0, appIdCodec_1.appIdKey)(entry.bundleId);
             const eligible = (0, finalScreenshots_1.isEligibleFinalBundleId)(entry.bundleId);
             if (entry.policy === 'never' || !eligible) {
                 if (!revokedByLower.has(lower)) {
@@ -673,7 +724,7 @@ function startDesktopHost(o) {
      *   secure-field sessions, or while the screen is locked.
      */
     const captureFinalScreenshotsForActor = (agent, outcome, sharedReleaseDeadlineMs) => {
-        if (!previews || !agent || stopped) {
+        if (!agent || stopped) {
             return;
         }
         const actorId = agent.actor.id;
@@ -692,7 +743,7 @@ function startDesktopHost(o) {
         if (!(0, finalScreenshots_1.isFinalRootConversationId)(root)) {
             return;
         }
-        const actorTargets = previews
+        const actorTargets = driver
             .previewTargets()
             .filter((t) => t.actorId === actorId && t.mode === 'window')
             .slice(0, finalScreenshots_1.MAX_FINAL_APPS_PER_CONVERSATION);
@@ -715,7 +766,7 @@ function startDesktopHost(o) {
                 !(0, finalScreenshots_1.isEligibleFinalBundleId)(bundleId) ||
                 !(0, finalScreenshots_1.isAllowedByPolicyArgs)(bundleId, target.policyArgs) ||
                 isPolicyDeniedBundle(bundleId) ||
-                previews.isFinalCaptureSuppressed(actorId, bundleId) ||
+                driver.isFinalCaptureSuppressed(actorId, bundleId) ||
                 isStreamSuppressedForFinal(actorId, bundleId);
             if (suppressed) {
                 finalScreenshots.suppress(root, bundleId);
@@ -727,7 +778,7 @@ function startDesktopHost(o) {
             // already probed without `passive_window_screenshot`.
             if (outcome === 'takeover' ||
                 helper.running === false ||
-                previews.passiveWindowScreenshotState() === 'unsupported') {
+                driver.passiveWindowScreenshotState() === 'unsupported') {
                 continue;
             }
             const args = {
@@ -762,8 +813,8 @@ function startDesktopHost(o) {
                 if (remainingMs <= 0) {
                     return;
                 }
-                if (previews.passiveWindowScreenshotState() !== 'supported') {
-                    const supported = await previews.ensurePassiveWindowScreenshot(Math.min(finalScreenshots_1.FINAL_SCREENSHOT_TIMEOUT_MS, remainingMs));
+                if (driver.passiveWindowScreenshotState() !== 'supported') {
+                    const supported = await driver.ensurePassiveWindowScreenshot(Math.min(finalScreenshots_1.FINAL_SCREENSHOT_TIMEOUT_MS, remainingMs));
                     if (!supported || isSuperseded() || checkLateSuppression()) {
                         return;
                     }
@@ -801,6 +852,7 @@ function startDesktopHost(o) {
             });
         }
     };
+    let hostEnabled = true;
     const syncPreview = () => {
         if (!manager || !latest) {
             return;
@@ -811,7 +863,7 @@ function startDesktopHost(o) {
             mode: a.mode,
             root: a.rootConversationId,
             userControl: takeovers.has(a.actor.id),
-        })), latest.paused, userStopped || stopLikePause(latest) || !latest.connected);
+        })), latest.paused, !hostEnabled || userStopped || stopLikePause(latest) || !latest.connected);
     };
     /** The agents as viewers see them (colors, who the user controls). */
     const pushAgents = () => {
@@ -829,7 +881,7 @@ function startDesktopHost(o) {
         // C13b per-agent stop: that agent's batches answer AGENT_STOPPED (also
         // after its lease ends); other agents continue.
         ref.reg?.stopAgent(actorId);
-        previews?.forgetPreviewTargets(actorId);
+        driver.forgetPreviewTargets(actorId);
         pushAgents();
         syncPreview();
         appLock.sync();
@@ -854,7 +906,7 @@ function startDesktopHost(o) {
             await ref.reg?.resumeAgent(id);
         },
         // A retained agent's tile goes with its takeover.
-        onReleased: (id) => previews?.forgetPreviewTargets(id),
+        onReleased: (id) => driver.forgetPreviewTargets(id),
         onExpired: (id) => {
             log('[DesktopHost] takeover not handed back in time: stopping the agent');
             stopAgent(id);
@@ -883,7 +935,7 @@ function startDesktopHost(o) {
         else {
             ref.reg?.stopAgent(actorId);
         }
-        previews?.forgetPreviewTargets(actorId);
+        driver.forgetPreviewTargets(actorId);
         pushAgents();
         syncPreview();
         appLock.sync();
@@ -896,10 +948,85 @@ function startDesktopHost(o) {
     const bgPassthrough = o.bgPassthrough;
     const fgStage = o.fgStage;
     const fgScreenIndicator = o.fgScreenIndicator;
-    const appLock = new appLock_1.AppLockSync(
-    // Only the Mac helper has app locks: on Windows nothing is sent.
-    macHelperOnly, (bgPassthrough) => (0, appLock_1.appLocksFor)({
-        targets: previews?.previewTargets() ?? [],
+    let heldFgStage;
+    let fgStageExitReason = 'teardown';
+    /** Actors actively executing a FG run when a split exit or helper reset fired. */
+    const exitedFgBurstActors = new Set();
+    /** Idle actors holding a `foregroundSession` when a split exit fired (pruned once cleared). */
+    const exitedFgIdleActors = new Set();
+    let fgStageEnterSeq = 0;
+    let fgStageExitSeq = 0;
+    let fgStageExitRunning = false;
+    let pendingFgStageExit;
+    const isSuppressedFgActor = (actorId) => exitedFgBurstActors.has(actorId) || exitedFgIdleActors.has(actorId);
+    const hasAnyFgAgent = () => (latest?.agents ?? []).some((a) => !a.stopped && (a.foregroundSession || a.foreground));
+    const hasUnsuppressedFgAgent = () => (latest?.agents ?? []).some((a) => !a.stopped &&
+        !isSuppressedFgActor(a.actor.id) &&
+        (a.foregroundSession || a.foreground));
+    const hasLiveFgNow = (excludeSuppressed = false) => Boolean(latest?.connected && !latest?.paused) &&
+        (latest?.agents ?? []).some((a) => !a.stopped &&
+            !a.paused &&
+            !takeovers.has(a.actor.id) &&
+            (!excludeSuppressed || !isSuppressedFgActor(a.actor.id)) &&
+            Boolean(a.foregroundSession || a.foreground));
+    const recordExitedFgBurstActors = () => {
+        for (const a of latest?.agents ?? []) {
+            if (a.stopped) {
+                continue;
+            }
+            if (a.foreground) {
+                exitedFgBurstActors.add(a.actor.id);
+            }
+            else if (a.foregroundSession) {
+                exitedFgIdleActors.add(a.actor.id);
+            }
+        }
+    };
+    const clearHeldFgStage = (reason = 'teardown') => {
+        const wasHeld = heldFgStage !== undefined ||
+            fgStage?.controller?.isSplitHeld?.() === true;
+        heldFgStage = undefined;
+        exitedFgBurstActors.clear();
+        exitedFgIdleActors.clear();
+        fgStageExitReason = reason;
+        return wasHeld;
+    };
+    const clearHeldFgStageOnHelperReset = () => {
+        const wasHeld = heldFgStage !== undefined ||
+            fgStage?.controller?.isSplitHeld?.() === true;
+        if (!wasHeld) {
+            return false;
+        }
+        heldFgStage = undefined;
+        fgStageExitReason = 'teardown';
+        if (hasLiveFgNow()) {
+            recordExitedFgBurstActors();
+        }
+        return true;
+    };
+    beforeHelperReset.run = clearHeldFgStageOnHelperReset;
+    const onFgStageWindowUnavailable = (wasSplitHeld) => {
+        heldFgStage = undefined;
+        fgStageExitReason = 'teardown';
+        if (wasSplitHeld && hasAnyFgAgent()) {
+            // Suppress synchronously before exitFgStageSplit so any re-entrant
+            // appLock.sync() cannot migrate the dead pinned window's live fgSession
+            // onto a second Hub window. (AppLockSync calls this after sending its
+            // `fg_stage: {active: false}` payload.)
+            recordExitedFgBurstActors();
+            if (!fgStageExitRunning) {
+                void exitFgStageSplit('teardown');
+            }
+        }
+    };
+    // L3's `fg_stage` is process-global, so suppress `fg_restore` whenever any
+    // split is held (per-root ownership stays checked separately via `heldFgStage`).
+    const isFgStageHeld = () => !stopped &&
+        hostEnabled &&
+        fgStage?.enabled() === true &&
+        heldFgStage !== undefined;
+    const appLock = new appLock_1.AppLockSync(helper, (bgPassthrough) => (0, appLock_1.appLocksFor)({
+        targets: driver.previewTargets(),
         agents: latest?.agents ?? [],
         connected: latest?.connected ?? false,
         paused: latest?.paused ?? false,
@@ -913,19 +1040,89 @@ function startDesktopHost(o) {
             ? {
                 fgStage: () => {
                     const enabled = fgStage.enabled();
+                    const stoppedByUser = userStopped ||
+                        Boolean(latest?.paused && latest.pauseCause === 'user_stop');
+                    if (!enabled || !hostEnabled || stopped || stoppedByUser) {
+                        clearHeldFgStage('teardown');
+                        return {
+                            enabled,
+                            controller: fgStage.controller,
+                            state: { active: false },
+                            exitReason: fgStageExitReason,
+                        };
+                    }
+                    const agents = latest?.agents ?? [];
+                    const eligibleAgents = exitedFgBurstActors.size > 0 || exitedFgIdleActors.size > 0
+                        ? agents.filter((a) => !isSuppressedFgActor(a.actor.id))
+                        : agents;
+                    const live = (0, appLock_1.fgStageFor)({
+                        enabled,
+                        targets: driver.previewTargets(),
+                        agents: eligibleAgents,
+                        agentMode: latest?.mode,
+                        connected: latest?.connected ?? false,
+                        paused: latest?.paused ?? false,
+                        userStopped: false,
+                        userControl: (id) => takeovers.has(id),
+                    });
+                    if (live.active) {
+                        if (fgStageExitRunning && !heldFgStage) {
+                            return {
+                                enabled,
+                                controller: fgStage.controller,
+                                state: { active: false },
+                                exitReason: fgStageExitReason,
+                            };
+                        }
+                        const primaryId = live.actor_ids?.[0];
+                        const primaryRoot = primaryId
+                            ? agents.find((a) => a.actor.id === primaryId)
+                                ?.rootConversationId
+                            : undefined;
+                        const bundleId = live.bundle_id ?? heldFgStage?.bundleId;
+                        const ownerRootConversationId = primaryRoot || heldFgStage?.ownerRootConversationId;
+                        if (!heldFgStage) {
+                            fgStageEnterSeq += 1;
+                        }
+                        heldFgStage = {
+                            ...(bundleId ? { bundleId } : {}),
+                            ...(ownerRootConversationId ? { ownerRootConversationId } : {}),
+                        };
+                        return {
+                            enabled,
+                            controller: fgStage.controller,
+                            state: bundleId ? { ...live, bundle_id: bundleId } : live,
+                            heldOnly: false,
+                            onWindowUnavailable: onFgStageWindowUnavailable,
+                            ...(ownerRootConversationId ? { ownerRootConversationId } : {}),
+                        };
+                    }
+                    if (heldFgStage) {
+                        return {
+                            enabled,
+                            controller: fgStage.controller,
+                            state: (0, appLock_1.fgStageFor)({
+                                enabled,
+                                agents: [],
+                                paused: latest?.paused ?? false,
+                                userStopped: false,
+                                userControl: () => false,
+                                held: heldFgStage,
+                            }),
+                            heldOnly: true,
+                            onWindowUnavailable: onFgStageWindowUnavailable,
+                            ...(heldFgStage.ownerRootConversationId
+                                ? {
+                                    ownerRootConversationId: heldFgStage.ownerRootConversationId,
+                                }
+                                : {}),
+                        };
+                    }
                     return {
                         enabled,
                         controller: fgStage.controller,
-                        state: (0, appLock_1.fgStageFor)({
-                            enabled,
-                            targets: previews?.previewTargets() ?? [],
-                            agents: latest?.agents ?? [],
-                            agentMode: latest?.mode,
-                            connected: latest?.connected ?? false,
-                            paused: latest?.paused ?? false,
-                            userStopped,
-                            userControl: (id) => takeovers.has(id),
-                        }),
+                        state: { active: false },
+                        exitReason: fgStageExitReason,
                     };
                 },
             }
@@ -938,7 +1135,7 @@ function startDesktopHost(o) {
                         enabled,
                         state: (0, appLock_1.fgScreenIndicatorFor)({
                             enabled,
-                            targets: previews?.previewTargets() ?? [],
+                            targets: driver.previewTargets(),
                             agents: latest?.agents ?? [],
                             agentMode: latest?.mode,
                             appName: latest?.appName,
@@ -956,6 +1153,109 @@ function startDesktopHost(o) {
         // Pause / Resume / Hand back removed: Take over terminates the subagent.
         log(`[DesktopHost] handBack(${actorId}) ignored (Take over stops the agent; prompt the main agent to resume)`);
     };
+    const exitFgStageSplit = (reason = 'user_exit') => {
+        const hasLiveFg = pendingFgStageExit
+            ? hasUnsuppressedFgAgent()
+            : hasAnyFgAgent();
+        const wasHeld = heldFgStage !== undefined ||
+            fgStage?.controller?.isSplitHeld?.() === true ||
+            hasLiveFg;
+        if (pendingFgStageExit) {
+            if (wasHeld) {
+                heldFgStage = undefined;
+                fgStageExitReason = reason;
+                recordExitedFgBurstActors();
+                fgStageExitSeq += 1;
+                if (!stopped) {
+                    appLock.sync(true);
+                }
+                else {
+                    fgStage?.controller?.exit(reason);
+                }
+            }
+            return pendingFgStageExit;
+        }
+        if (!wasHeld) {
+            return Promise.resolve(false);
+        }
+        heldFgStage = undefined;
+        fgStageExitReason = reason;
+        recordExitedFgBurstActors();
+        fgStageExitSeq += 1;
+        // Set before calling `release()` because `flushFgSession` fires
+        // `pushState()` synchronously before awaiting `fg_restore`.
+        fgStageExitRunning = true;
+        // Single total wall-clock budget across all passes (under AUIT's 8 s cap).
+        const deadlineMs = performance.now() + fgStage_1.FG_STAGE_EXIT_BUDGET_MS;
+        const runReleasePass = async (budgetMs) => {
+            const release = ref.reg?.releaseForeground;
+            if (!release) {
+                return true;
+            }
+            if (budgetMs <= 0) {
+                return false;
+            }
+            let timer;
+            try {
+                return await Promise.race([
+                    release().then(() => true, () => false),
+                    new Promise((resolve) => {
+                        timer = setTimeout(() => resolve(false), budgetMs);
+                        timer.unref?.();
+                    }),
+                ]);
+            }
+            finally {
+                if (timer !== undefined) {
+                    clearTimeout(timer);
+                }
+            }
+        };
+        const run = (async () => {
+            let ok = true;
+            try {
+                let first = true;
+                let lastEnterSeq = fgStageEnterSeq;
+                let handledExitSeq = 0;
+                while (first || handledExitSeq !== fgStageExitSeq) {
+                    const needRelease = heldFgStage === undefined &&
+                        (first || fgStageEnterSeq !== lastEnterSeq || hasAnyFgAgent());
+                    first = false;
+                    handledExitSeq = fgStageExitSeq;
+                    lastEnterSeq = fgStageEnterSeq;
+                    if (needRelease) {
+                        const remainingMs = Math.max(0, deadlineMs - performance.now());
+                        if (remainingMs <= 0 && ref.reg?.releaseForeground) {
+                            // Synchronously detach remaining sessions without exceeding the
+                            // 4.5 s wall-clock budget waiting on `fg_restore`.
+                            void ref.reg.releaseForeground().catch(() => { });
+                            ok = false;
+                            break;
+                        }
+                        ok = await runReleasePass(remainingMs);
+                    }
+                }
+                if (!stopped) {
+                    appLock.sync(true);
+                }
+                else {
+                    fgStage?.controller?.exit(fgStageExitReason);
+                }
+                return ok;
+            }
+            finally {
+                fgStageExitRunning = false;
+                pendingFgStageExit = undefined;
+                if (!stopped && !heldFgStage && hasLiveFgNow(true)) {
+                    appLock.sync();
+                }
+            }
+        })();
+        if (fgStageExitRunning) {
+            pendingFgStageExit = run;
+        }
+        return run;
+    };
     const stopAll = async (detail, source = 'viewer') => {
         const activeAgents = agentsView().filter((a) => !a.stopped);
         const stoppedAgents = activeAgents.length;
@@ -965,6 +1265,7 @@ function startDesktopHost(o) {
         // sharing the same app do not cancel each other via
         // `isActivelyControlledByOther` (the last candidate's slot gen wins).
         userStopped = true;
+        clearHeldFgStage('teardown');
         takeovers.clear();
         for (const agent of captureCandidates) {
             captureFinalScreenshotsForActor(agent, 'stopped', releaseDeadlineMs);
@@ -1026,13 +1327,17 @@ function startDesktopHost(o) {
         }
     };
     const closedListeners = new Set();
+    const occludedFreezePolicy = new computerActuator_1.OccludedFreezePolicy();
     if (o.preview) {
         const p = o.preview;
-        if (!p.transport && !p.rtcPath) {
+        if (!p.transport && !p.rtcPath && !p.localPort) {
             throw new Error('the preview needs the agy-desktop-rtc path');
         }
-        transport =
-            p.transport ?? new rtcTransport_1.SidecarRtcTransport(p.rtcPath, log, o.helperEnv);
+        transport = p.transport
+            ? p.transport
+            : p.rtcPath
+                ? new rtcTransport_1.SidecarRtcTransport(p.rtcPath, log, o.helperEnv, o.platform)
+                : undefined;
         const slots = (0, protocol_1.clampVideoSlots)(p.maxSlots ?? protocol_1.DEFAULT_VIDEO_SLOTS);
         sender = new rtcSender_1.RtcSender(transport, {
             onControl,
@@ -1052,9 +1357,22 @@ function startDesktopHost(o) {
         manager = new previewManager_1.PreviewManager(helper, {
             onStreams: (streams) => {
                 latestStreams = streams;
+                occludedFreezePolicy.retainStreams(new Set(streams.filter((x) => x.state === 'live').map((x) => x.streamId)));
                 s.setStreams(streams);
             },
             onFrame: (stream, r) => s.sendFrame(stream, r),
+            onStreamHealth: (ev) => {
+                const isLive = latestStreams.some((x) => x.streamId === ev.streamId && x.state === 'live');
+                if (ev.code !== 'E1_SOURCE_OCCLUDED_FROZEN' ||
+                    ev.state !== 'degraded' ||
+                    isLive) {
+                    occludedFreezePolicy.noteStreamHealth(ev);
+                }
+                s.emitStreamHealth(ev);
+            },
+            onStreamHealthReset: (streamId) => {
+                occludedFreezePolicy.clearStream(streamId);
+            },
         }, {
             maxFps: p.maxFps,
             maxLongEdgePx: p.maxLongEdgePx,
@@ -1065,7 +1383,7 @@ function startDesktopHost(o) {
     }
     let viewer;
     if (o.remoteView) {
-        if (!sender) {
+        if (!sender || !transport) {
             throw new Error('remote viewing needs the preview');
         }
         viewer = new viewerHandler_1.ComputerViewerHandler({
@@ -1083,12 +1401,88 @@ function startDesktopHost(o) {
     // Hello is re-sent with supports_script).
     let scriptVerified = false;
     const scriptPath = o.scriptPath;
+    const handleAppPoliciesEvaluated = (info) => {
+        const always = new Set();
+        for (const raw of info.alwaysBundles) {
+            const b = (0, appIdCodec_1.normalizeAppId)(raw);
+            if (b) {
+                always.add(b);
+            }
+        }
+        const blocked = new Set();
+        if (info.blockedBundles) {
+            for (const raw of info.blockedBundles) {
+                const b = (0, appIdCodec_1.normalizeAppId)(raw);
+                if (b) {
+                    blocked.add(b);
+                }
+            }
+        }
+        const revoked = new Set();
+        for (const raw of info.revokedBundles) {
+            const b = (0, appIdCodec_1.normalizeAppId)(raw);
+            if (b) {
+                revoked.add(b);
+            }
+        }
+        for (const b of blocked) {
+            revoked.add(b);
+        }
+        for (const b of revoked) {
+            always.delete(b);
+        }
+        // Live active lease actors (and taken-over actors) keep their active
+        // `app_lock` shield across `Always -> Ask` and `globalRevoke` while an
+        // in-flight batch finishes (only non-live targets drop there), whereas
+        // explicit `'never'` (`blocked`) drops preview targets immediately in 0 ms.
+        const liveProtectedIds = new Set();
+        for (const a of latest?.agents ?? []) {
+            if (!a.stopped && !a.paused) {
+                liveProtectedIds.add(a.actor.id);
+            }
+        }
+        for (const a of agentsView()) {
+            if (takeovers.has(a.actor.id)) {
+                liveProtectedIds.add(a.actor.id);
+            }
+        }
+        let changed = false;
+        if (info.globalRevoke && o.appPolicy && previews) {
+            for (const t of previews.previewTargets()) {
+                if (t.actorId && !liveProtectedIds.has(t.actorId)) {
+                    driver.forgetPreviewTargets(t.actorId);
+                    changed = true;
+                }
+            }
+        }
+        if (blocked.size > 0 && previews?.forgetPreviewTargetsForBundles(blocked)) {
+            changed = true;
+        }
+        const askDowngraded = new Set();
+        for (const b of revoked) {
+            if (!blocked.has(b)) {
+                askDowngraded.add(b);
+            }
+        }
+        if (askDowngraded.size > 0 &&
+            previews?.forgetPreviewTargetsForBundles(askDowngraded, {
+                excludeActorIds: liveProtectedIds,
+            })) {
+            changed = true;
+        }
+        if (changed) {
+            syncPreview();
+            appLock.sync();
+        }
+    };
     const registration = (0, computerActuator_1.registerComputerActuator)({
         client: o.client,
         driver,
-        script: scriptPath
-            ? scriptRunnerFor(scriptPath, log, () => scriptVerified)
-            : undefined,
+        occludedFreezePolicy,
+        script: o.scriptRunner ??
+            (scriptPath
+                ? scriptRunnerFor(scriptPath, log, () => scriptVerified)
+                : undefined),
         scriptTimeoutMs: o.scriptTimeoutMs,
         ...(o.confirmation
             ? {
@@ -1108,9 +1502,40 @@ function startDesktopHost(o) {
                 },
             }
             : {}),
-        ...(o.appPolicy ? { appPolicy: o.appPolicy } : {}),
+        ...(o.appPolicy
+            ? {
+                appPolicy: {
+                    ...o.appPolicy,
+                    onPoliciesEvaluated: (info) => {
+                        handleAppPoliciesEvaluated(info);
+                        safe(() => o.appPolicy?.onPoliciesEvaluated?.(info), log);
+                    },
+                },
+            }
+            : {}),
         ...(o.axDiff ? { axDiff: o.axDiff } : {}),
-        onAgentActivity: (raw) => activities.push(colors.recolor(raw)),
+        ...(fgStage ? { isFgStageHeld } : {}),
+        ...(o.onBrowserDenied
+            ? {
+                onBrowserDenied: (event) => safe(() => o.onBrowserDenied?.(event), log),
+            }
+            : {}),
+        ...(o.onRootTurnIdle
+            ? {
+                onRootTurnIdle: (rootConversationId) => safe(() => o.onRootTurnIdle?.(rootConversationId), log),
+            }
+            : {}),
+        onStreamLost: () => {
+            if (clearHeldFgStage('teardown') && !stopped) {
+                appLock.sync(true);
+            }
+        },
+        onRunSettled: (actorId) => {
+            exitedFgBurstActors.delete(actorId);
+        },
+        onAgentActivity: (raw) => {
+            activities.push(colors.recolor(raw));
+        },
         onState: (raw) => {
             colors.sync(raw.agents.map((a) => a.actor.id));
             const s = {
@@ -1120,31 +1545,41 @@ function startDesktopHost(o) {
             if (s.connected && !wasConnected) {
                 log(`[ComputerUse] subscribed actuator_type=computer actuator_id=${driver.surfaceId} client=${clientName}`);
             }
-            wasConnected = s.connected;
-            if (endsTileTakeovers(s)) {
-                // The handler ended them with the turn: their timers go now, and
-                // their tiles with the rows below (as after Stop all).
-                takeovers.clear();
+            else if (!s.connected && wasConnected) {
+                clearHeldFgStage('teardown');
             }
-            // Agents that left the lease no longer get a preview.
-            if (latest) {
+            wasConnected = s.connected;
+            const prev = latest;
+            const clearTakeovers = endsTileTakeovers(s);
+            const endedByStop = userStopped || stopLikePause(s);
+            const endedByTakeover = !endedByStop && s.paused && s.pauseCause === 'user_takeover';
+            // Collect agents that left the lease before updating `latest`, but defer
+            // `takeovers.clear()` and `driver.forgetPreviewTargets()` until after
+            // `latest`, `userStopped`, and `exitedFg*` are updated: both can
+            // synchronously emit `onPreviewTargets` -> `appLock.sync()`, which must
+            // never read stale `latest` (e.g. re-tiling a restored `FG_UNTILED` Hub
+            // window on takeover, task end, or stream loss).
+            const departed = [];
+            if (prev) {
                 const now = new Set(s.agents.map((a) => a.actor.id));
-                const endedByStop = userStopped || stopLikePause(s);
-                const endedByTakeover = !endedByStop && s.paused && s.pauseCause === 'user_takeover';
-                for (const a of latest.agents) {
+                for (const a of prev.agents) {
                     if (now.has(a.actor.id)) {
                         continue;
                     }
-                    // A taken-over agent returned on AGENT_STOPPED: its tile stays.
-                    if (!takeovers.leftLease(a)) {
+                    const wasTakenOver = takeovers.has(a.actor.id);
+                    // A taken-over agent returned on AGENT_STOPPED: its tile stays
+                    // unless the turn paused and `takeovers.clear()` ends it below.
+                    if (clearTakeovers || !takeovers.leftLease(a)) {
                         const outcome = endedByTakeover
                             ? 'takeover'
                             : a.stopped || endedByStop
                                 ? 'stopped'
                                 : 'completed';
-                        captureFinalScreenshotsForActor(a, outcome);
-                        finalizedActors.delete(a.actor.id);
-                        previews?.forgetPreviewTargets(a.actor.id);
+                        departed.push({
+                            agent: a,
+                            outcome,
+                            capture: !(clearTakeovers && wasTakenOver),
+                        });
                     }
                 }
             }
@@ -1153,13 +1588,61 @@ function startDesktopHost(o) {
                     finalizedActors.delete(a.actor.id);
                 }
             }
-            for (const a of raw.agents) {
-                takeovers.inLease(a.actor.id);
+            if (!clearTakeovers) {
+                for (const a of raw.agents) {
+                    takeovers.inLease(a.actor.id);
+                }
             }
             if (endsUserStop(s)) {
                 userStopped = false;
             }
             latest = s;
+            if (exitedFgBurstActors.size > 0 || exitedFgIdleActors.size > 0) {
+                if (!s.connected || s.paused || userStopped) {
+                    exitedFgBurstActors.clear();
+                    exitedFgIdleActors.clear();
+                }
+                else {
+                    const liveById = new Map(s.agents.map((a) => [a.actor.id, a]));
+                    for (const id of [...exitedFgBurstActors]) {
+                        const row = liveById.get(id);
+                        if (!row ||
+                            row.stopped ||
+                            row.paused ||
+                            (!clearTakeovers && takeovers.has(id))) {
+                            exitedFgBurstActors.delete(id);
+                        }
+                    }
+                    for (const id of [...exitedFgIdleActors]) {
+                        const row = liveById.get(id);
+                        if (!row ||
+                            row.stopped ||
+                            row.paused ||
+                            (!clearTakeovers && takeovers.has(id)) ||
+                            !row.foregroundSession) {
+                            exitedFgIdleActors.delete(id);
+                        }
+                    }
+                }
+            }
+            // Run final-screenshot captures after `latest = s` (and before forgetting
+            // preview targets) so two co-active agents departing in the same update
+            // do not cancel each other via `isActivelyControlledByOther` (the last
+            // candidate's slot gen wins, matching `stopAll`).
+            for (const d of departed) {
+                if (d.capture) {
+                    captureFinalScreenshotsForActor(d.agent, d.outcome);
+                }
+                finalizedActors.delete(d.agent.actor.id);
+            }
+            if (clearTakeovers) {
+                // The handler ended them with the turn: their timers go now, and
+                // their tiles with the rows below (as after Stop all).
+                takeovers.clear();
+            }
+            for (const d of departed) {
+                driver.forgetPreviewTargets(d.agent.actor.id);
+            }
             cursorColors.update(s.agents);
             pushAgents();
             syncPreview();
@@ -1169,7 +1652,21 @@ function startDesktopHost(o) {
         maxConfinementVersion: o.maxConfinementVersion ?? (() => (0, config_1.confinementCap)()),
         log,
     });
-    ref.reg = registration;
+    const hostRegistration = {
+        ...registration,
+        setEnabled: (on) => {
+            if (hostEnabled !== on) {
+                hostEnabled = on;
+                const wasHeld = !on && clearHeldFgStage('teardown');
+                syncPreview();
+                if (!on && !stopped) {
+                    appLock.sync(wasHeld);
+                }
+            }
+            return registration.setEnabled(on);
+        },
+    };
+    ref.reg = hostRegistration;
     if (scriptPath) {
         void (0, scriptSelftest_1.scriptSandboxVerified)(scriptPath, {
             run: o.scriptSelftest,
@@ -1186,7 +1683,7 @@ function startDesktopHost(o) {
     helper.onEvent('typing', (m) => {
         const actorId = typeof m['actor_id'] === 'string' ? m['actor_id'] : '';
         const rawApp = typeof m['bundle_id'] === 'string' ? m['bundle_id'] : undefined;
-        const displayStream = isDisplayStreamForCursorStart(actorId, rawApp, latestStreams, previews?.previewTargets() ?? []);
+        const displayStream = isDisplayStreamForCursorStart(actorId, rawApp, latestStreams, driver.previewTargets());
         const a = typingActivity(m, latest?.agents ?? [], { displayStream });
         if (a && !takeovers.has(a.actor.id)) {
             activities.push(colors.recolor(a));
@@ -1198,7 +1695,7 @@ function startDesktopHost(o) {
     const forwardCursorPhase = (m, phase) => {
         const actorId = typeof m['actor_id'] === 'string' ? m['actor_id'] : '';
         const rawApp = typeof m['app_id'] === 'string' ? m['app_id'] : undefined;
-        const displayStream = isDisplayStreamForCursorStart(actorId, rawApp, latestStreams, previews?.previewTargets() ?? []);
+        const displayStream = isDisplayStreamForCursorStart(actorId, rawApp, latestStreams, driver.previewTargets());
         const a = phase === 'start'
             ? cursorStartActivity(m, latest?.agents ?? [], { displayStream })
             : cursorEndActivity(m, latest?.agents ?? [], { displayStream });
@@ -1213,7 +1710,7 @@ function startDesktopHost(o) {
     // holds none, so it gets the set again. Take over on a lock panel is the
     // tile's per-agent takeover for each agent there, then the app comes
     // forward for the user (as the card's "Take over myself").
-    previews?.onPreviewTargets(() => {
+    previews.onPreviewTargets(() => {
         // Invalidate any stale in-flight final screenshot capture when a live
         // (non-finalized) agent resumes controlling an app in the same conversation.
         if (latest && !userStopped) {
@@ -1242,8 +1739,19 @@ function startDesktopHost(o) {
         pendingFinalCaptures.length = 0;
     });
     helper.onReady(() => {
+        // A superseded SIGKILL restart emits `ready` without `helper_exit`; the
+        // fresh helper lost saved bounds, so never resend a stale held stage.
+        clearHeldFgStageOnHelperReset();
         appLock.resend();
         cursorColors.resend();
+    });
+    helper.onExit(() => {
+        const clearedNow = clearHeldFgStageOnHelperReset();
+        const cleared = beforeHelperReset.exitCleared || clearedNow;
+        beforeHelperReset.exitCleared = false;
+        if (cleared && !stopped) {
+            appLock.sync(true);
+        }
     });
     helper.onEvent('fg_stage_skipped', () => {
         appLock.markFgStageSkipped();
@@ -1256,6 +1764,9 @@ function startDesktopHost(o) {
             agents: latest?.agents ?? [],
             takeOver,
             focusApp: (bundleId) => {
+                if (!hp.focusAppOnLockTakeover) {
+                    return;
+                }
                 driver.focusApp(bundleId).catch((err) => {
                     log(`[DesktopHost] could not bring the app forward for the user: ${String(err)}`);
                 });
@@ -1276,12 +1787,17 @@ function startDesktopHost(o) {
         });
     }
     const killSwitch = o.killSwitch ?? (() => (0, config_1.killSwitchEngaged)());
-    const poll = () => void registration.setEnabled(!killSwitch());
+    const poll = () => void hostRegistration.setEnabled(!killSwitch());
     poll();
     const killTimer = setInterval(poll, config_1.KILL_SWITCH_POLL_MS);
     const preview = sender
         ? {
             open: () => sender.open(),
+            ...(o.preview?.localPort
+                ? {
+                    openPort: (port, opts) => sender.openLocalPort(port, opts),
+                }
+                : {}),
             answer: (id, sdp) => sender.answer(id, sdp),
             renew: (id) => sender.renew(id),
             close: (id) => sender.close(id),
@@ -1293,8 +1809,38 @@ function startDesktopHost(o) {
             },
         }
         : undefined;
+    const activeActorIds = () => new Set((latest?.agents ?? []).filter((a) => !a.stopped).map((a) => a.actor.id));
+    const controlledAppIds = () => {
+        const live = (latest?.agents ?? []).filter((a) => !a.stopped && !a.paused && !takeovers.has(a.actor.id));
+        const liveIds = new Set(live.map((a) => a.actor.id));
+        const raw = live.flatMap((a) => a.lockedApps ?? []);
+        for (const t of liveIds.size > 0 ? driver.previewTargets() : []) {
+            if (t.mode === 'window' && liveIds.has(t.actorId)) {
+                raw.push(t.appId);
+            }
+        }
+        return new Set(raw.map(appIdCodec_1.normalizeAppId).filter(Boolean));
+    };
+    const clearStaleGlobalAbort = async () => {
+        const canClear = () => !stopped &&
+            !isScreenLocked &&
+            !latest?.paused &&
+            activeActorIds().size === 0 &&
+            !registration.hasForegroundControl?.();
+        if (!driver.isUnimplemented('agent_queues') || !canClear()) {
+            return false;
+        }
+        const lockEpoch = screenLockEpoch;
+        const cleared = await driver.clearStaleAbort();
+        if (latest?.paused) {
+            // Re-fence if a pause/takeover landed while clear_abort was in flight.
+            driver.abort();
+            return false;
+        }
+        return cleared && screenLockEpoch === lockEpoch && canClear();
+    };
     const openFinishedApp = async (rootConversationId, bundleId) => {
-        if (stopped || !previews) {
+        if (stopped) {
             return { ok: false, reason: 'unavailable' };
         }
         if (!(0, finalScreenshots_1.isFinalRootConversationId)(rootConversationId) ||
@@ -1303,7 +1849,7 @@ function startDesktopHost(o) {
             return { ok: false, reason: 'invalid_request' };
         }
         if (!(0, finalScreenshots_1.isEligibleFinalBundleId)(bundleId) || isPolicyDeniedBundle(bundleId)) {
-            if (appTiers_1.BUNDLE_ID_RE.test(bundleId)) {
+            if ((0, appIdCodec_1.isAppId)(bundleId)) {
                 finalScreenshots.suppress(rootConversationId, bundleId);
             }
             return { ok: false, reason: 'denied' };
@@ -1321,7 +1867,7 @@ function startDesktopHost(o) {
         }
         // Never disturb an app currently controlled by an active running agent
         // (including in another conversation).
-        const activeActors = new Set((latest?.agents ?? []).filter((a) => !a.stopped).map((a) => a.actor.id));
+        const activeActors = activeActorIds();
         if (activeActors.size > 0 &&
             previews
                 .previewTargets()
@@ -1331,7 +1877,25 @@ function startDesktopHost(o) {
             return { ok: false, reason: 'unavailable' };
         }
         try {
-            await previews.focusApp(controlled, { noLaunch: true });
+            try {
+                await driver.focusApp(controlled, { noLaunch: true });
+            }
+            catch (err) {
+                const fenced = driver.isUnimplemented('agent_queues') &&
+                    err instanceof driver_1.ComputerDriverError &&
+                    err.code === 'USER_TAKEOVER';
+                if (!fenced || !(await clearStaleGlobalAbort())) {
+                    if (fenced && isScreenLocked) {
+                        return { ok: false, reason: 'screen_locked' };
+                    }
+                    throw err;
+                }
+                const rechecked = finalScreenshots.controlledBundleId(rootConversationId, bundleId);
+                if (!rechecked) {
+                    return { ok: false, reason: 'not_controlled' };
+                }
+                await driver.focusApp(rechecked, { noLaunch: true });
+            }
             return { ok: true };
         }
         catch (err) {
@@ -1353,9 +1917,10 @@ function startDesktopHost(o) {
         }
     };
     return {
-        registration,
+        registration: hostRegistration,
         helper,
         driver,
+        occludedFreezePolicy,
         preview,
         stopAgent,
         takeOver,
@@ -1368,11 +1933,43 @@ function startDesktopHost(o) {
                 isScreenLocked = l;
                 if (l) {
                     screenLockEpoch++;
+                    registration.onScreenLocked?.();
                 }
             }
             sender?.setScreenLocked(l);
         },
+        isScreenLocked: () => isScreenLocked,
+        ...(raiseHubWindow
+            ? {
+                shouldFocusOnAttention: () => {
+                    const canRaise = () => !stopped && !isScreenLocked && !latest?.paused && !userStopped;
+                    if (!canRaise()) {
+                        return false;
+                    }
+                    if (registration.hasForegroundControl?.()) {
+                        return true;
+                    }
+                    if (helper.running === false || controlledAppIds().size === 0) {
+                        return false;
+                    }
+                    return driver.focusedAppIdIfRunning().then((front) => {
+                        const norm = front ? (0, appIdCodec_1.normalizeAppId)(front) : undefined;
+                        return !!norm && canRaise() && controlledAppIds().has(norm);
+                    });
+                },
+                focusHub: async (windowId) => {
+                    if (stopped || isScreenLocked) {
+                        return;
+                    }
+                    if ((await raiseHubWindow(helper, windowId)) === 'fenced' &&
+                        (await clearStaleGlobalAbort())) {
+                        await raiseHubWindow(helper, windowId);
+                    }
+                },
+            }
+            : {}),
         syncAppLocks: () => appLock.sync(),
+        exitFgStageSplit,
         getFinalScreenshots: (root) => finalScreenshots.get(root),
         dismissFinalScreenshots: (root, bundleId) => {
             if ((0, finalScreenshots_1.isFinalRootConversationId)(root)) {
@@ -1390,6 +1987,9 @@ function startDesktopHost(o) {
                 bumpFinalCaptureGensForRoot(root);
             }
             finalScreenshots.clearConversation(root);
+            if (root && heldFgStage?.ownerRootConversationId === root) {
+                void exitFgStageSplit('teardown');
+            }
         },
         syncFinalScreenshotPolicies,
         openFinishedApp,
@@ -1403,13 +2003,15 @@ function startDesktopHost(o) {
             finalCaptureGens.clear();
             finalizedActors.clear();
             finalScreenshots.clearAll();
+            occludedFreezePolicy.clearAll();
             takeovers.clear();
             activities.clear();
+            clearHeldFgStage('teardown');
             appLock.stop();
             sender?.closeAll();
             transport?.stop();
             await manager?.stop();
-            await registration.dispose();
+            await hostRegistration.dispose();
             await viewer?.dispose();
             helper.stop();
         },
