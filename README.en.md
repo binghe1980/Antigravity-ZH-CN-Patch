@@ -11,7 +11,7 @@ Deep Localization & High-Performance Chinese Patch for Google Antigravity
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)
 [![Package Size](https://img.shields.io/badge/ASAR%20Size-~8.19%20MiB%20(Official%20Slim)-success)](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)
 [![Node Runtime](https://img.shields.io/badge/Node.js-%3E%3D%2018.18.0-informational)](https://nodejs.org/)
-[![license](https://img.shields.io/github/license/antigravity-cn-community/Antigravity-Chinese-Localization)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-blue.svg)](./LICENSE)
 
 A high-performance, non-destructive deep Chinese localization patch designed for Google Antigravity, now co-maintained under the open-source organization **[`antigravity-cn-community`](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)**. Fully adapted to the latest architecture of **Antigravity v2.40.1+**, featuring modular `src/` engine decoupling and DOM micro-batch scheduling that delivers 1.68 million queries/sec throughput. It provides comprehensive localization across `5,801` zero-duplicate UI strings covering Workspace Trust & Restricted Mode, Computer Use privacy redaction, action steps, takeover timeouts, app permissions & menu-bar tray controls, Browser Split View / TLS / USB / HID prompts, Voice Dictation & Call feedback chips, Inbox Snooze/Wake presets, Guided model selection, Agent emotes & Seasonal touches, Plan Picker & Enterprise billing / AI Credits / Banked Resets vault, Chrome Cookie Import, Gemini API Key & privacy settings, MCP App views & remote MCP servers, Customize Shortcuts, remote automation chat setup, Feeds & Remote Control, Chat Threads & Search, `Git Worktree` forks, `Inbox Mode` & `Auto-Resolve`, `Plugin permissions`, Planning Mode, `Swarm` & `plugin://` subframes, Input Box shortcuts, Orchestrator Settings & Thinking effort, Inline approval/question cards, Security Sandbox, Remote SSH, 9 Gemini Live voices, and Marketplace `Bundles`, strictly aligns with the official slim packaging spec (~8.64 MiB for v2.40.1 with `icon.ico` + `chrome-devtools-mcp` unpack parity), and guarantees absolute physical immunity for code editors, user input fields, AI Markdown responses, and inline code.
 
@@ -327,4 +327,6 @@ For complete architectural details on binary trade-offs, history pruning, and dy
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+Original work is licensed under [MITNC-1.0](./LICENSE), which permits use, modification, distribution and commercial use subject to its terms. Third-party materials retain their own licenses.
+
+Anthropic, PBC, its affiliates and those acting on their behalf receive no rights, including for scraping, retention, training or evaluation. Independent users may still choose Claude, Claude Code or other tools for their own permitted uses.

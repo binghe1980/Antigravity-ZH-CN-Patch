@@ -8,7 +8,7 @@ Google Antigravity 桌面客户端深度中文汉化补丁（已适配 **Antigra
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](https://github.com/binghe1980/Antigravity-ZH-CN-Patch)
 [![Package Size](https://img.shields.io/badge/ASAR%20Size-~8.19%20MiB%20(Official%20Slim)-success)](https://github.com/binghe1980/Antigravity-ZH-CN-Patch/releases)
 [![Node Runtime](https://img.shields.io/badge/Node.js-%3E%3D%2018.18.0-informational)](https://nodejs.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-blue.svg)](./LICENSE)
 
 **Antigravity-ZH-CN-Patch** 是一款专为 **Google Antigravity** 桌面客户端打造的深度中文汉化补丁。**首次安装一次后，系统会自动在桌面生成「Antigravity 一键汉化」快捷方式**；以后每次官方升级变回英文，**再也不用回 GitHub 手动下载，也不用再找 Agent 重装**——直接双击桌面图标，按一下【回车】几秒钟自动完成核验、备份、更新并重启！
 
@@ -183,4 +183,9 @@ npm test
 
 - **致谢**：本项目核心汉化引擎、词典、控制中心与测试套件源自开源社区项目 **[antigravity-cn-community/Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)**，谨向 `aabbWei` 及所有社区贡献者致谢！
 - **声明**：本项目与 Google 官方无任何隶属关系，仅作为开源社区辅助本地化工具提供，仅供学习交流与个人桌面界面中文化使用。补丁不涉及任何付费绕过、账号修改或协议篡改；使用前请做好备份。
-- **开源协议**：本项目遵循 [MIT License](LICENSE) 开源，保留上游全部版权与许可声明。
+
+**许可**
+
+本项目原创部分采用 [MITNC-1.0](./LICENSE)，允许按条款使用、修改、分发和商用。第三方内容保留原许可。
+
+本项目不向 Anthropic, PBC、其关联公司及代表其行事的主体授权，包括抓取、留存、训练和评测等用途。独立用户仍可在授权范围内为自己使用 Claude、Claude Code 等工具。
