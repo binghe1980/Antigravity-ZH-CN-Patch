@@ -4,6 +4,21 @@
 
 ---
 
+## v2.43.0 (2026-12-23) — 精准适配官方 2.43.0 版本：同步 hubWindowSpace.js、词典突破 6,015 条零重复，覆盖假日配额重置礼赠、PDF 查看器、远程电脑权限与音视频控件
+
+### 1. 官方 v2.43.0 主进程差异同步与原生瘦身包重编
+- **主进程模块全量对齐（+1 新增 / 28 更新）**：基于纯净官方 `Antigravity v2.43.0` 原版 `app.asar`（`isLocalizedAsar === false`）同步官方新增的 `dist/computer/hubWindowSpace.js` 及 28 个更新模块（含 `menu.js` macOS 原生编辑角色修复与桌面控制安全增强）至 `extracted/dist/`；全部 31 组主进程补丁点实现 **`0` 跳过 100% 命中**。
+- **版本门禁与官方双解包规格对齐**：同步将 `localize.js`、`package.json`、`extracted/package.json`、`install_mac.sh`、`index.html` 与 `app.asar.ready` 升至 **`2.43.0`**；携带 `--unpack "icon.ico" --unpack-dir "**/chrome-devtools-mcp"` 规范重打包，`app.asar.unpacked` 共 378 项解包头与官方原版 100% 一致，`app.asar.ready` 精确为 **`10,167,227` 字节（`9.70 MiB`）**。
+
+### 2. v2.43.0 内嵌前端全量扫漏与动态规则增强（词典突破 6,015 键 0 重复，+1 组 `$`-安全动态规则）
+- **v2.43.0 Web UI 增量补齐（`+100` 条零重复词条）**：覆盖假日配额重置礼赠与节日装饰（`Holiday reset gift`/`A holiday reset, on us`/`Your Gemini usage limits have been reset!`/`Hide holiday hat`）、PDF 查看器（`Loading PDF viewer`/`Unable to load PDF viewer.`）、远程电脑权限（`Remote Computer Permissions`/`Computer access ready`/`Final result screenshot`）、音视频播放控件（`Open/Seek/Expand/Pause/Mute video`/`Open/Seek/Mute/Save audio`/`Audio clip`）、Memory 插件托管提示、插件/技能/MCP/Hooks/工作区管理及 Gemini Enterprise 配额/方案与附件报错文案。
+- **全回调函数 `$`-安全动态规则（`+1` 组）**：新增企业组织计费未启用管理控制台链接引导（`Billing is not enabled for your organization...`）回调函数规则，杜绝 `$1`/`$&` 模板替换风险并保持二次翻译幂等。
+
+### 3. 全链路验证与测试门禁
+- 新增并注册 [`ticket-68-v2430-features.test.js`](tests/ticket-68-v2430-features.test.js)；全工程 **76/76 组 TDD 自动化测试套件 100% ALL GREEN**，全部 212 个 `extracted/dist/**/*.js` 通过 `node --check`、`bash -n install_mac.sh` 通过。
+
+---
+
 ## v2.42.0 (2026-12-20) — 精准适配官方 2.42.0 大版本：同步 14 个新增主进程模块、内置浏览器剪贴板授权原生弹窗汉化及远程配对/暂停环境恢复/统一权限域名全量覆盖
 
 ### 1. 官方 v2.42.0 主进程差异同步与原生瘦身包重编

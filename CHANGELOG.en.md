@@ -4,6 +4,21 @@ This document tracks all version releases, core architecture adaptations, and fe
 
 ---
 
+## v2.43.0 (2026-12-23) — Official v2.43.0 Support: `hubWindowSpace.js` Sync, 6,015 Zero-Duplicate Entries, Holiday Reset Gift, PDF Viewer, Remote Computer Permissions & Media Controls
+
+### 1. Official v2.43.0 Main-Process Sync & Dual-Unpack Parity Build
+- **Full Main-Process Module Sync (+1 Added / 28 Updated)**: Audited the clean upstream `Antigravity v2.43.0` archive (`isLocalizedAsar === false`), synced newly added `dist/computer/hubWindowSpace.js` and 28 updated modules into `extracted/dist/`; all 31 main-process patch sections hit with **`0` skips**.
+- **Version Gate Alignment & Official Unpack Spec Parity**: Bumped `localize.js`, `package.json`, `extracted/package.json`, `install_mac.sh`, `index.html`, and `app.asar.ready` to **`2.43.0`**, packing with `--unpack "icon.ico" --unpack-dir "**/chrome-devtools-mcp"` for exact 378-entry `app.asar.unpacked` header parity at **`10,167,227` bytes (`9.70 MiB`)**.
+
+### 2. v2.43.0 `i18n/en.json` Deep Audit & `$`-Safe Dynamic Rules (`6,015` Zero-Duplicate Keys, +1 Dynamic Rule)
+- **v2.43.0 Web UI Additions (+100 Zero-Duplicate Entries)**: Localized Holiday Reset Gift & hat toggles (`Holiday reset gift`, `A holiday reset, on us`, `Your Gemini usage limits have been reset!`, `Hide holiday hat`), PDF Viewer (`Loading PDF viewer`, `Unable to load PDF viewer.`), `Remote Computer Permissions` & `Final result screenshot`, audio/video player controls, Memory plugin notices, workspace/plugin/skill/MCP/Hooks management, and Gemini Enterprise quota/plan/attachment messages.
+- **Callback-Only `$`-Safe Dynamic Rule (+1)**: Added idempotent callback rule for `Billing is not enabled for your organization. Please ask your administrator to review billing in the Gemini Admin Console at <url>.`.
+
+### 3. Verification & Test Gate
+- Added and registered `ticket-68-v2430-features.test.js`; **76/76 TDD test suites 100% ALL GREEN**, with all 212 `extracted/dist/**/*.js` files passing `node --check` and `bash -n install_mac.sh` passing.
+
+---
+
 ## v2.42.0 (2026-12-20) — Official v2.42.0 Major Release Support: +14 Main-Process Modules, Clipboard Access Dialog Patch & Remote Pairing / Paused-Env Resume / Unified Permissions Coverage
 
 ### 1. Official v2.42.0 Main-Process Sync & Dual-Unpack Parity Build

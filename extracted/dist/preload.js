@@ -777,16 +777,42 @@ function openSettingsResultOf(v) {
         appName: typeof name === 'string' ? name.slice(0, 256) : '',
     };
 }
+/**
+ * Truncates `v` to at most `max` Unicode code points, replacing the last kept
+ * code point with U+2026 when truncated. Kept inline because sandboxed preload
+ * cannot use relative runtime imports; matches `capStr` in
+ * `src/computer/desktopHelperDriver.ts` without splitting surrogate pairs or
+ * allocating an array over the full string.
+ */
+function capCodePoints(v, max) {
+    if (max <= 0) {
+        return '';
+    }
+    if (v.length <= max) {
+        return v;
+    }
+    let count = 0;
+    let end = 0;
+    for (const ch of v) {
+        if (count === max) {
+            return `${v.slice(0, end)}\u2026`;
+        }
+        if (count < max - 1) {
+            end += ch.length;
+        }
+        count++;
+    }
+    return v;
+}
 /** P0-1B: a parked confirmation from main, only its known fields. */
 function parkedConfirmationOf(v) {
     if (!v || typeof v !== 'object') {
         return null;
     }
     const o = v;
-    const s = (k, max = 500) => typeof k === 'string' ? k.slice(0, max) : '';
-    const sn = (k, max = 500) => typeof k === 'string' && k ? k.slice(0, max) : null;
+    const s = (k, max = 500) => typeof k === 'string' ? capCodePoints(k, max) : '';
+    const sn = (k, max = 500) => typeof k === 'string' && k ? capCodePoints(k, max) || null : null;
     const el = (o['element'] && typeof o['element'] === 'object' ? o['element'] : {});
-    const crop = o['cropDataUrl'];
     return {
         category: s(o['category'], 16),
         source: o['source'] === 'layer2' ? 'layer2' : 'layer1',
@@ -807,9 +833,6 @@ function parkedConfirmationOf(v) {
         agentSays: null,
         expiresAtMs: typeof o['expiresAtMs'] === 'number' ? o['expiresAtMs'] : 0,
         canApprove: o['canApprove'] === true && o['secureField'] !== true,
-        cropDataUrl: typeof crop === 'string' && crop.startsWith('data:image/png;base64,')
-            ? crop
-            : null,
     };
 }
 const CONFIRM_REFUSALS = [
@@ -1679,7 +1702,11 @@ const computerPreviewAPI = {
         }
     },
     confirmParkedOp: async (displayId, choice) => {
-        if (!userActivated()) {
+        // Fail-closed `deny` and `take_over` drop the parked op immediately with
+        // zero desktop actuation even when an unfocused tiled-window click consumed
+        // transient activation; `approve` (and any unknown choice) requires an
+        // active user gesture.
+        if (choice !== 'deny' && choice !== 'take_over' && !userActivated()) {
             return { ok: false, reason: 'no_user_activation' };
         }
         try {
@@ -1992,7 +2019,10 @@ if (isRemoteWindow) {
     electron_1.contextBridge.exposeInMainWorld('desktopMic', remoteDesktopMic);
 }
 else {
-    electron_1.contextBridge.exposeInMainWorld('electronUpdater', updaterAPI);
+    // Repeats updater.ts: on Linux only AppImages update themselves.
+    if (process.platform !== 'linux' || process.env.APPIMAGE) {
+        electron_1.contextBridge.exposeInMainWorld('electronUpdater', updaterAPI);
+    }
     electron_1.contextBridge.exposeInMainWorld('dialog', dialogAPI);
     electron_1.contextBridge.exposeInMainWorld('logs', logsAPI);
     electron_1.contextBridge.exposeInMainWorld('deepLink', deepLinkAPI);
@@ -8273,7 +8303,107 @@ if (!isRemoteWindow) {
     "Messages now send immediately. Configure in settings. Instead of queueing, try asking the agent to do something after the current task.": "消息现在将立即发送（可在设置中修改）。与其排队发送，不妨直接告诉智能体在当前任务完成后接着执行。",
     "Updates also apply automatically on next restart.": "更新也会在下次重启时自动应用。",
     "Your own OAuth client": "您自己的 OAuth 客户端",
-    "Put large folders or batches of files in Google Drive, then sign in to your Google Drive account to reference them directly with @drive.": "将大型文件夹或批量文件放入 Google Drive，登录您的 Google Drive 账号后即可通过 @drive 直接引用。"
+    "Put large folders or batches of files in Google Drive, then sign in to your Google Drive account to reference them directly with @drive.": "将大型文件夹或批量文件放入 Google Drive，登录您的 Google Drive 账号后即可通过 @drive 直接引用。",
+    "Holiday reset gift": "假日配额重置礼赠",
+    "A holiday reset, on us": "送您一次假日配额重置",
+    "Your Gemini usage limits have been reset!": "您的 Gemini 使用额度已重置！",
+    "Enjoy the reset!": "尽情享用本次配额重置吧！",
+    "Happy holidays.": "祝您节日快乐。",
+    "Enjoy the reset! Happy holidays.": "尽情享用本次配额重置吧！祝您节日快乐。",
+    "Hide holiday hat": "隐藏节日小帽",
+    "Loading PDF viewer": "正在加载 PDF 查看器",
+    "Unable to load PDF viewer.": "无法加载 PDF 查看器。",
+    "Remote Computer Permissions": "远程电脑权限",
+    "Change permissions on the remote computer": "在远程电脑上更改权限",
+    "Remote computer permissions are unavailable": "远程电脑权限不可用",
+    "Could not apply the selected permissions: remote computer permissions are unavailable": "无法应用所选权限：远程电脑权限不可用",
+    "Computer access ready": "电脑访问权限已就绪",
+    "Computer access required": "需要电脑访问权限",
+    "Final result screenshot": "最终结果截图",
+    "Web browsers can't be controlled by Computer Use. Browser Use is disabled by your organization's administrator.": "桌面控制无法直接操控网页浏览器，且您的组织管理员已禁用浏览器控制功能。",
+    "Browser tools are disabled in this conversation.": "此对话中已禁用浏览器工具。",
+    "The browser was restarted. Pages that were open, text typed into them and sign-ins from before are gone.": "浏览器已重启，此前打开的网页、输入的文本和登录状态均已清除。",
+    "No remote devices are currently connected.": "当前没有已连接的远程设备。",
+    "Press key": "按下按键",
+    "Open video": "打开视频",
+    "Seek video": "调整视频进度",
+    "Expand video": "展开视频",
+    "Pause video": "暂停视频",
+    "Mute video": "视频静音",
+    "Click to load video": "点击加载视频",
+    "Failed to load video": "视频加载失败",
+    "Open audio": "打开音频",
+    "Seek audio": "调整音频进度",
+    "Mute audio": "音频静音",
+    "Click to load audio": "点击加载音频",
+    "Save audio": "保存音频",
+    "Audio clip": "音频片段",
+    "Send the recorded audio clip alongside unedited dictated text for Gemini models.": "为 Gemini 模型同时发送录制的音频片段与未经编辑的听写文本。",
+    "Managed by the Memory plugin. Disable the plugin to turn off or switch to built-in Memory.": "由 Memory 插件托管。停用该插件即可关闭或切换回内置记忆功能。",
+    "Plugins views": "插件视图",
+    "Choose plugins environment": "选择插件环境",
+    "Clear auto-updated plugins": "清除已自动更新的插件",
+    "Explore other marketplace plugins": "探索插件市场中的其他插件",
+    "Failed to load plugins. Please try again.": "加载插件失败，请重试。",
+    "Plugins are disabled by your organization. Built-in plugins remain active.": "插件已被您的组织禁用，内置插件仍保持启用。",
+    "Reconnect this machine to view or manage its plugins, skills, and servers.": "重新连接此机器以查看或管理其插件、技能和服务器。",
+    "Rules, skills, plugins, and MCP servers": "规则、技能、插件和 MCP 服务器",
+    "Upload skill": "上传技能",
+    "Failed to upload skills.": "上传技能失败。",
+    "Failed to delete skill.": "删除技能失败。",
+    "This skill was force disabled.": "此技能已被强制禁用。",
+    "MCP servers are unavailable until your organization's policy loads.": "在您的组织策略加载完成前，MCP 服务器暂不可用。",
+    "This will remove it from your MCP configuration.": "此操作会将其从您的 MCP 配置中移除。",
+    "Hook commands could not be loaded for preview.": "无法加载 Hook 命令以供预览。",
+    "Hooks run local commands automatically during agent lifecycle events with access to conversation context.": "Hooks 会在智能体生命周期事件期间自动运行本地命令，并可访问对话上下文。",
+    "Configure workspace-specific permissions, resources, and plugins.": "配置此工作区专属的权限、资源和插件。",
+    "Manage workspace folders, agent settings, and permissions.": "管理工作区文件夹、智能体设置和权限。",
+    "Manage workspace resources, agent settings, and permissions.": "管理工作区资源、智能体设置和权限。",
+    "Configure model selection, orchestrator routing, and API keys.": "配置模型选择、编排器路由与 API 密钥。",
+    "Workspaces (Archived)": "工作区（已归档）",
+    "Failed to archive workspace": "归档工作区失败",
+    "Couldn't trust these folders. Try again.": "无法信任这些文件夹，请重试。",
+    "Couldn't load branches": "无法加载分支",
+    "No branches found": "未找到分支",
+    "Using default worktree name": "使用默认 Worktree 名称",
+    "Generating worktree name took > 7 seconds": "生成 Worktree 名称耗时超过 7 秒",
+    "Rewinds the conversation in a new sandbox from the repository state.": "在新的沙盒中从当前代码仓库状态回溯对话。",
+    "Create a project on this computer or remotely.": "在本机或远程创建项目。",
+    "Gemini Enterprise Quota": "Gemini Enterprise 配额",
+    "Gemini quota restored to 100%! Your banked reset was applied.": "Gemini 配额已恢复至 100%！备用配额重置已生效。",
+    "Your project's weekly Gemini Enterprise base quota.": "您项目的每周 Gemini Enterprise 基础配额。",
+    "Refresh plan and quota": "刷新方案与配额",
+    "Usage past limits draws from prepaid AI credits.": "超出限额的用量将从预付 AI Credits 中扣除。",
+    "Not included in base quota. Usage is billed pay-as-you-go. Contact your administrator for access.": "不包含在基础配额内，用量按按量付费结算。请联系管理员开通访问权限。",
+    "You are subscribed to the best plan.": "您当前已订阅最高级别方案。",
+    "You can upgrade to a higher Google AI Ultra plan to receive the highest rate limits.": "您可以升级到更高级别的 Google AI Ultra 方案以获得最高速率限额。",
+    "Contact your Workspace admin to upgrade for the highest rate limits.": "请联系您的 Workspace 管理员升级方案以获得最高速率限额。",
+    "Request an upgrade from your Workspace administrator for higher limits and uninterrupted access.": "请向您的 Workspace 管理员申请升级，以获得更高额度与不间断访问。",
+    "This account is ineligible for higher rate limits through a Google AI plan at this time.": "此账号暂不符合通过 Google AI 方案获取更高速率限额的条件。",
+    "Plan selection is not configured.": "未配置方案选择功能。",
+    "Signed in on this computer": "已在此电脑上登录",
+    "Enter your server URL to continue to OAuth sign-in.": "请输入服务器 URL 以继续 OAuth 登录。",
+    "Register this redirect URI on your OAuth client:": "请在您的 OAuth 客户端中注册此重定向 URI：",
+    "Telemetry will be enabled for this conversation; click to disable.": "此对话将启用遥测；点击即可停用。",
+    "Notification badge": "通知徽标",
+    "Downloads, in progress": "正在下载",
+    "Couldn't snooze conversation": "无法延后提醒此对话",
+    "Only this conversation uses this preset.": "仅当前对话使用此预设。",
+    "Failed to resolve permissions. Please try again.": "解析权限失败，请重试。",
+    "Unable to load sandboxed HTML preview.": "无法加载沙盒 HTML 预览。",
+    "File attachments are not supported in this conversation. Remove attached files to send.": "此对话不支持文件附件，请移除已附加的文件后再发送。",
+    "Remove attachments before sending": "发送前请移除附件",
+    "Remove or retry failed attachments before sending": "发送前请移除或重试上传失败的附件",
+    "Dismiss attachment error": "关闭附件错误提示",
+    "Too many files to upload": "待上传文件数量过多",
+    "Try attaching fewer files at once or splitting large folders into smaller uploads.": "请尝试单次附加更少的文件，或将大型文件夹拆分为多次上传。",
+    "Re-upload the folder if you want it back.": "如需恢复，请重新上传该文件夹。",
+    "Failed to process image": "处理图片失败",
+    "Failed to submit comment. Please try again.": "提交评论失败，请重试。",
+    "Reading terminal:": "正在读取终端：",
+    "Key is required.": "密钥不能为空。",
+    "Settings → Browser → Browser Subagent": "设置 → 浏览器 → 浏览器子智能体",
+    "Install or enable the Google Drive plugin in Plugins to search files with @drive: or paste Drive links": "在“插件”中安装或启用 Google Drive 插件，即可使用 @drive: 搜索文件或粘贴 Drive 链接"
 };
 
   const coreWords = {
@@ -12115,6 +12245,16 @@ if (!isRemoteWindow) {
 
     if (/^Couldn['’]t import cookies for (.+?)\. Try again\.$/.test(trimmed)) {
       const fixed = trimmed.replace(/^Couldn['’]t import cookies for (.+?)\. Try again\.$/, (_m, site) => '无法导入 ' + site + ' 的 Cookie，请重试。');
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
+
+    // ===== Antigravity v2.43.0 动态规则：组织计费未启用引导链接（全回调函数 $-安全） =====
+    if (/^Billing is not enabled for your organization\. Please ask your administrator to review billing in the Gemini Admin Console at (.+?)\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(
+        /^Billing is not enabled for your organization\. Please ask your administrator to review billing in the Gemini Admin Console at (.+?)\.$/,
+        (_m, url) => '您的组织尚未启用计费。请联系管理员前往 Gemini 管理控制台 (' + url + ') 检查计费设置。'
+      );
       cacheSet(trimmed, fixed);
       return replaceTrimmed(text, trimmed, fixed);
     }

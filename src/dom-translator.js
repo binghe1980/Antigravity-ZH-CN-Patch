@@ -3726,6 +3726,16 @@
       cacheSet(trimmed, fixed);
       return replaceTrimmed(text, trimmed, fixed);
     }
+
+    // ===== Antigravity v2.43.0 动态规则：组织计费未启用引导链接（全回调函数 $-安全） =====
+    if (/^Billing is not enabled for your organization\. Please ask your administrator to review billing in the Gemini Admin Console at (.+?)\.$/.test(trimmed)) {
+      const fixed = trimmed.replace(
+        /^Billing is not enabled for your organization\. Please ask your administrator to review billing in the Gemini Admin Console at (.+?)\.$/,
+        (_m, url) => '您的组织尚未启用计费。请联系管理员前往 Gemini 管理控制台 (' + url + ') 检查计费设置。'
+      );
+      cacheSet(trimmed, fixed);
+      return replaceTrimmed(text, trimmed, fixed);
+    }
     // 5. 大小写不敏感词典查找与末尾标点剥离重拼（O(1)，命中写入 stringCache）
     const caseInsensitiveHit = lowerDictionary.get(trimmed.toLowerCase());
     if (caseInsensitiveHit !== undefined) {

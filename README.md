@@ -2,7 +2,7 @@
 
 # Antigravity-ZH-CN-Patch
 
-Google Antigravity 桌面客户端深度中文汉化补丁（已适配 **Antigravity v2.42.0+**，内置**桌面「一键汉化」自动同步助手**）。
+Google Antigravity 桌面客户端深度中文汉化补丁（已适配 **Antigravity v2.43.0+**，内置**桌面「一键汉化」自动同步助手**）。
 
 [![GitHub release](https://img.shields.io/github/v/release/binghe1980/Antigravity-ZH-CN-Patch?style=flat&color=blue)](https://github.com/binghe1980/Antigravity-ZH-CN-Patch/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](https://github.com/binghe1980/Antigravity-ZH-CN-Patch)
@@ -13,8 +13,8 @@ Google Antigravity 桌面客户端深度中文汉化补丁（已适配 **Antigra
 **Antigravity-ZH-CN-Patch** 是一款专为 **Google Antigravity** 桌面客户端打造的深度中文汉化补丁。**首次安装一次后，系统会自动在桌面生成「Antigravity 一键汉化」快捷方式**；以后每次官方升级变回英文，**再也不用回 GitHub 手动下载，也不用再找 Agent 重装**——直接双击桌面图标，按一下【回车】几秒钟自动完成核验、备份、更新并重启！
 
 - **桌面一键同步，彻底告别折腾**：首次安装自动生成跨平台桌面快捷方式（macOS / Windows / Linux）；以后双击即自动识别本机版本、直连 GitHub 精准匹配对应版本汉化包、四重安全门禁校验并自动重启；也内置**一键查看状态**与**一键还原英文原版**。
-- **深度覆盖，体验自然**：内置 `5,915` 条零重复中文词条与动态规则，完整覆盖远程控制设备配对（10 位配对码/二维码）、中断并立即发送 (`Stop & send`)、暂停环境媒体恢复、统一权限与域名设置、工作区信任与受限模式、桌面控制隐私遮罩/接管超时/操作步骤/应用权限与菜单栏状态、浏览器剪贴板授权与分屏/证书/设备提示、语音原生音频与听写报错、收件箱稍后提醒与唤醒 (`Snooze`/`Wake now`)、引导式模型选择、企业计费/备用配额重置 (`Banked Resets`)、Chrome Cookie 导入、MCP App 视图与远程 MCP、`Swarm` 多智能体与原生菜单，并保留模型名等专业术语英文原生。
-- **四重防白屏门禁，随时无损还原**：物理级隔离代码编辑器、输入框、AI Markdown 正文与行内代码；强制核对 `SHA256SUMS.txt` 与包内真实版本号，遇共享 IP API 限流自动无感回退免限流官方直连，跨大版本跳跃时自动归档旧备份不污染，通过 **75/75 组**自动化回归测试。
+- **深度覆盖，体验自然**：内置 `6,015` 条零重复中文词条与动态规则，完整覆盖假日配额重置礼赠、PDF 查看器、远程电脑权限、音视频播放控件、远程控制设备配对（10 位配对码/二维码）、中断并立即发送 (`Stop & send`)、暂停环境媒体恢复、统一权限与域名设置、工作区信任与受限模式、桌面控制隐私遮罩/接管超时/操作步骤/应用权限与菜单栏状态、浏览器剪贴板授权与分屏/证书/设备提示、语音原生音频与听写报错、收件箱稍后提醒与唤醒 (`Snooze`/`Wake now`)、引导式模型选择、企业计费/备用配额重置 (`Banked Resets`)、Chrome Cookie 导入、MCP App 视图与远程 MCP、`Swarm` 多智能体与原生菜单，并保留模型名等专业术语英文原生。
+- **四重防白屏门禁，随时无损还原**：物理级隔离代码编辑器、输入框、AI Markdown 正文与行内代码；强制核对 `SHA256SUMS.txt` 与包内真实版本号，遇共享 IP API 限流自动无感回退免限流官方直连，跨大版本跳跃时自动归档旧备份不污染，通过 **76/76 组**自动化回归测试。
 - **纯粹透明，仅限显示层**：严格只作用于前端 UI 文案与本地原生菜单，不修改任何账号认证、网络通信、配额计费或后端服务逻辑。
 
 > [最新 Release 下载](https://github.com/binghe1980/Antigravity-ZH-CN-Patch/releases/latest) · [问题反馈 (Issues)](https://github.com/binghe1980/Antigravity-ZH-CN-Patch/issues) · [致谢上游社区](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)
@@ -101,11 +101,11 @@ chmod +x install_mac.sh
 | 维度 | 特性说明 |
 | :--- | :--- |
 | **桌面一键云端同步** | 首次安装自动生成全平台桌面快捷方式；双击自动按版本号精准匹配 GitHub Releases，本地按版本缓存（自动清理只留最近 2 版），内置进度条、失败自动重试、状态识别与一键回滚。 |
-| **精准适配 v2.42.0** | 基于官方原版 `Antigravity v2.42.0` 的 `app.asar` 解包注入并按原生轻量规格（约 9.27 MiB，`--unpack 'icon.ico' --unpack-dir '**/chrome-devtools-mcp'`）重新打包，完整同步官方新增 14 个主进程模块与内置浏览器剪贴板授权弹窗，31 组主进程补丁点 0 跳过 100% 命中，378 项解包头与官方原版 100% 一致。 |
-| **全界面深度覆盖** | 覆盖 `5,915` 条零重复中文词条与动态规则，包含远程控制设备配对、`Stop & send`、暂停环境恢复加载、统一权限与域名、工作区信任与受限模式、桌面控制隐私遮罩/接管超时/细粒度操作步骤/应用权限与托盘、浏览器剪贴板授权/分屏与证书/USB/HID 提示、语音原生音频与通话评分反馈、收件箱稍后提醒/唤醒、引导式模型选择、方案选择与企业计费/备用配额重置库、Chrome Cookie 导入、MCP App 视图与远程 MCP、Hooks 审核、Remote SSH、`Swarm` 多智能体及全端原生菜单/托盘。 |
+| **精准适配 v2.43.0** | 基于官方原版 `Antigravity v2.43.0` 的 `app.asar` 解包注入并按原生轻量规格（约 9.70 MiB，`--unpack 'icon.ico' --unpack-dir '**/chrome-devtools-mcp'`）重新打包，完整同步官方新增 `dist/computer/hubWindowSpace.js` 与 28 个更新模块，31 组主进程补丁点 0 跳过 100% 命中，378 项解包头与官方原版 100% 一致。 |
+| **全界面深度覆盖** | 覆盖 `6,015` 条零重复中文词条与动态规则，包含假日配额重置礼赠、PDF 查看器、远程电脑权限与音视频控件、远程控制设备配对、`Stop & send`、暂停环境恢复加载、统一权限与域名、工作区信任与受限模式、桌面控制隐私遮罩/接管超时/细粒度操作步骤/应用权限与托盘、浏览器剪贴板授权/分屏与证书/USB/HID 提示、语音原生音频与通话评分反馈、收件箱稍后提醒/唤醒、引导式模型选择、方案选择与企业计费/备用配额重置库、Chrome Cookie 导入、MCP App 视图与远程 MCP、Hooks 审核、Remote SSH、`Swarm` 多智能体及全端原生菜单/托盘。 |
 | **物理级编辑区与正文免疫** | 智能跳过输入框 (`INPUT`/`TEXTAREA`)、富文本编辑区、Monaco 代码编辑器、Diff 视图、AI Markdown 正文 (`[data-markdown-root]`) 与行内代码 (`CODE`/`PRE`/`KBD`/`SAMP`/`VAR`)；仅操作叶子文本节点，不破坏 React Fiber 结构。 |
 | **专业术语原生保留** | 模型名称（Gemini 4 / Orchestrator / Claude 等）、思考链过程（Thinking/Thought）及相对时间保持英文原生，避免机翻歧义。 |
-| **四重安全门禁与防白屏** | 强制校验 GitHub 白名单 HTTPS 域名（含 403/429 免限流直连回退）+ `SHA256SUMS.txt` + 包内真实版本号 + 汉化指纹；自动备份纯净 `app.asar.bak` 并原子替换；全套 **75/75 组 TDD 回归测试** 100% 通过。 |
+| **四重安全门禁与防白屏** | 强制校验 GitHub 白名单 HTTPS 域名（含 403/429 免限流直连回退）+ `SHA256SUMS.txt` + 包内真实版本号 + 汉化指纹；自动备份纯净 `app.asar.bak` 并原子替换；全套 **76/76 组 TDD 回归测试** 100% 通过。 |
 | **仅限 UI 显示层** | 严格仅作用于前端显示文案与本地原生菜单，**不修改**任何账号认证、网络通信、配额计费、安全校验或后端服务逻辑。 |
 
 ---
@@ -168,7 +168,7 @@ node localize.js --apply-only
 ## 本地测试与二次开发
 
 ```bash
-# 运行全部 75 组自动化回归测试（含语法检查、云端一键更新与 app.asar.ready 完整性验收）
+# 运行全部 76 组自动化回归测试（含语法检查、云端一键更新与 app.asar.ready 完整性验收）
 npm test
 ```
 
